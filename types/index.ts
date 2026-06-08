@@ -2,7 +2,7 @@ export interface Obra {
   id: string
   nome: string
   dataInicio: string
-  dataFimPrevista: string
+  dataFimPrevista: string | null
   orcamentoM3: number
   orcamentoReais: number
   status: 'em_andamento' | 'concluida' | 'atrasada'
@@ -41,7 +41,7 @@ export interface PrevisaoEtapa {
 export interface ObraFormData {
   nome: string
   dataInicio: string
-  dataFimPrevista: string
+  dataFimPrevista: string // vazio ('') = sem prazo final definido
   orcamentoM3: number
   orcamentoReais: number
   pecas: PecaFormData[]
@@ -76,11 +76,13 @@ export interface PrevisaoResult {
   obra: Obra
   previsoes: PrevisaoEtapa[]
   dataFimEstimada: string
-  viabilidade: Viabilidade
+  // null quando a obra não tem prazo final definido (sem avaliação de viabilidade)
+  viabilidade: Viabilidade | null
   percentualRisco: number
   totalPecas: number
   totalM3: number
-  diasRestantes: number
+  // null quando não há prazo final definido
+  diasRestantes: number | null
   diasEstimados: number
 }
 

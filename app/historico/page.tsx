@@ -44,7 +44,7 @@ export default async function HistoricoPage() {
             const ultima = obra.previsoes[obra.previsoes.length - 1]
             const fimEst = ultima?.dataFim
             const totalPecas = obra.pecas.reduce((s, p) => s + p.quantidade, 0)
-            const diff = fimEst ? differenceInDays(fimEst, obra.dataFimPrevista) : null
+            const diff = fimEst && obra.dataFimPrevista ? differenceInDays(fimEst, obra.dataFimPrevista) : null
             const viab = diff === null ? null : diff <= 0 ? 'viavel' : diff <= 15 ? 'risco' : 'inviavel'
 
             return (
@@ -65,7 +65,7 @@ export default async function HistoricoPage() {
                           {viab === 'viavel' ? '✓ Viável' : viab === 'risco' ? '⚠ Risco' : '✗ Inviável'}
                         </span>
                       )}
-                      {obra.status === 'concluida' && obra.concluidaEm && (
+                      {obra.status === 'concluida' && obra.concluidaEm && obra.dataFimPrevista && (
                         <span className={`inline-flex px-2 py-0.5 rounded-md text-xs font-medium border ${
                           obra.concluidaEm <= obra.dataFimPrevista
                             ? 'bg-green-500/20 text-green-300 border-green-500/30'
@@ -87,7 +87,9 @@ export default async function HistoricoPage() {
                         <p className="flex items-center gap-1 text-slate-400 text-xs mb-0.5">
                           <Calendar size={10} /> Prazo
                         </p>
-                        <p className="text-slate-700 dark:text-slate-300">{formatDateShort(obra.dataFimPrevista.toISOString())}</p>
+                        <p className="text-slate-700 dark:text-slate-300">
+                          {obra.dataFimPrevista ? formatDateShort(obra.dataFimPrevista.toISOString()) : '—'}
+                        </p>
                       </div>
                       {fimEst && (
                         <div>

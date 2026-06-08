@@ -27,27 +27,31 @@ export default async function ObraPage({ params }: Props) {
   if (!obra) notFound()
 
   const ultimaEtapa = obra.previsoes[obra.previsoes.length - 1]
-  const dataFimEstimada = ultimaEtapa?.dataFim ?? obra.dataFimPrevista
+  const dataFimEstimada = ultimaEtapa?.dataFim ?? obra.dataFimPrevista ?? obra.dataInicio
   const totalPecas = obra.pecas.reduce((s, p) => s + p.quantidade, 0)
   const diasEstimados = differenceInDays(dataFimEstimada, obra.dataInicio)
-  const diasRestantes = differenceInDays(obra.dataFimPrevista, dataFimEstimada)
 
-  const diff = differenceInDays(dataFimEstimada, obra.dataFimPrevista)
-  const viabilidade =
-    diff <= 0 ? 'viavel' : diff <= Math.max(15, diasEstimados * 0.15) ? 'risco' : 'inviavel'
-  const percentualRisco =
-    diff <= 0
-      ? 0
-      : Math.round(
-          (diff / Math.max(1, differenceInDays(obra.dataFimPrevista, obra.dataInicio))) * 100
-        )
+  // Prazo final opcional: sem ele, não há viabilidade nem dias restantes.
+  let viabilidade: PrevisaoResult['viabilidade'] = null
+  let percentualRisco = 0
+  let diasRestantes: number | null = null
+  if (obra.dataFimPrevista) {
+    const diff = differenceInDays(dataFimEstimada, obra.dataFimPrevista)
+    diasRestantes = differenceInDays(obra.dataFimPrevista, dataFimEstimada)
+    viabilidade =
+      diff <= 0 ? 'viavel' : diff <= Math.max(15, diasEstimados * 0.15) ? 'risco' : 'inviavel'
+    percentualRisco =
+      diff <= 0
+        ? 0
+        : Math.round((diff / Math.max(1, differenceInDays(obra.dataFimPrevista, obra.dataInicio))) * 100)
+  }
 
   const resultado: PrevisaoResult = {
     obra: {
       id: obra.id,
       nome: obra.nome,
       dataInicio: obra.dataInicio.toISOString(),
-      dataFimPrevista: obra.dataFimPrevista.toISOString(),
+      dataFimPrevista: obra.dataFimPrevista?.toISOString() ?? null,
       orcamentoM3: obra.orcamentoM3,
       orcamentoReais: obra.orcamentoReais,
       status: obra.status as PrevisaoResult['obra']['status'],
@@ -122,23 +126,27 @@ export default async function ObraPage({ params }: Props) {
 
       {obra.status === 'concluida' && obra.concluidaEm && (
         (() => {
-          const noPrazo = obra.concluidaEm <= obra.dataFimPrevista
+          // Sem prazo final não há veredito de prazo → banner neutro.
+          const noPrazo = obra.dataFimPrevista ? obra.concluidaEm <= obra.dataFimPrevista : null
+          const verde = noPrazo === null || noPrazo === true
           return (
             <div className={`mb-5 flex items-center gap-3 p-4 rounded-2xl border ${
-              noPrazo
+              verde
                 ? 'bg-green-50 dark:bg-green-500/10 border-green-200 dark:border-green-500/20'
                 : 'bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/20'
             }`}>
-              {noPrazo
+              {verde
                 ? <CheckCircle2 size={20} className="text-green-500 flex-shrink-0" />
                 : <AlertTriangle size={20} className="text-red-500 flex-shrink-0" />}
               <p className={`text-sm font-medium ${
-                noPrazo ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'
+                verde ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'
               }`}>
-                Obra concluída em {formatDateShort(obra.concluidaEm.toISOString())} ·{' '}
-                {noPrazo
-                  ? 'dentro do prazo previsto.'
-                  : `com atraso (prazo era ${formatDateShort(obra.dataFimPrevista.toISOString())}).`}
+                Obra concluída em {formatDateShort(obra.concluidaEm.toISOString())}
+                {noPrazo === null
+                  ? '.'
+                  : noPrazo
+                  ? ' · dentro do prazo previsto.'
+                  : ` · com atraso (prazo era ${formatDateShort(obra.dataFimPrevista!.toISOString())}).`}
               </p>
             </div>
           )

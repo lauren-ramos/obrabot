@@ -83,7 +83,7 @@ export default async function Dashboard() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left border-b border-slate-100 dark:border-white/5">
-                  {['Obra', 'Início', 'Prazo', 'Orçamento', 'Status', ''].map(h => (
+                  {['Obra', 'Início', 'Previsão Final', 'Orçamento', 'Status'].map(h => (
                     <th key={h} className="px-6 py-3 text-slate-500 dark:text-slate-400 font-medium">{h}</th>
                   ))}
                 </tr>
@@ -92,7 +92,7 @@ export default async function Dashboard() {
                 {obras.map((obra, i) => {
                   const ultima = obra.previsoes[obra.previsoes.length - 1]
                   const fimEst = ultima?.dataFim
-                  const diff   = fimEst ? differenceInDays(new Date(fimEst), new Date(obra.dataFimPrevista)) : null
+                  const diff   = fimEst && obra.dataFimPrevista ? differenceInDays(new Date(fimEst), new Date(obra.dataFimPrevista)) : null
                   const viab   = diff === null ? null : diff <= 0 ? 'viavel' : diff <= 15 ? 'risco' : 'inviavel'
                   return (
                     <tr
@@ -101,11 +101,15 @@ export default async function Dashboard() {
                       style={{ animationDelay: `${350 + i * 50}ms` }}
                     >
                       <td className="px-6 py-4">
-                        <p className="text-slate-900 dark:text-white font-medium">{obra.nome}</p>
+                        <Link href={`/obras/${obra.id}`} className="text-slate-900 dark:text-white font-medium hover:text-orange-500 dark:hover:text-orange-400 transition-colors">
+                          {obra.nome}
+                        </Link>
                         <p className="text-slate-400 text-xs mt-0.5">{obra.orcamentoM3} m³</p>
                       </td>
                       <td className="px-6 py-4 text-slate-600 dark:text-slate-400">{formatDateShort(obra.dataInicio.toISOString())}</td>
-                      <td className="px-6 py-4 text-slate-600 dark:text-slate-400">{formatDateShort(obra.dataFimPrevista.toISOString())}</td>
+                      <td className="px-6 py-4 text-slate-600 dark:text-slate-400">
+                        {fimEst ? formatDateShort(new Date(fimEst).toISOString()) : '—'}
+                      </td>
                       <td className="px-6 py-4 text-slate-600 dark:text-slate-400">{formatCurrency(obra.orcamentoReais)}</td>
                       <td className="px-6 py-4">
                         <div className="flex flex-col gap-1">
@@ -118,11 +122,6 @@ export default async function Dashboard() {
                             </span>
                           )}
                         </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <Link href={`/obras/${obra.id}`} className="text-orange-500 hover:text-orange-600 text-xs font-semibold transition-colors">
-                          Ver →
-                        </Link>
                       </td>
                     </tr>
                   )

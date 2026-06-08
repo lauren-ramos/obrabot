@@ -10,7 +10,8 @@ export async function POST(req: Request) {
 
     const { nome, dataInicio, dataFimPrevista, orcamentoM3, orcamentoReais, pecas } = body
 
-    if (!nome || !dataInicio || !dataFimPrevista || !pecas?.length) {
+    // Prazo final (dataFimPrevista) é opcional.
+    if (!nome || !dataInicio || !pecas?.length) {
       return NextResponse.json({ error: 'Dados incompletos' }, { status: 400 })
     }
 
@@ -30,7 +31,7 @@ export async function POST(req: Request) {
         analiseIA = await gerarAnaliseIA({
           nome,
           dataInicio,
-          dataFimPrevista,
+          dataFimPrevista: dataFimPrevista || null,
           dataFimEstimada: calc.dataFimEstimada,
           viabilidade: calc.viabilidade,
           totalPecas: calc.totalPecas,
@@ -59,7 +60,7 @@ export async function POST(req: Request) {
       data: {
         nome,
         dataInicio: new Date(dataInicio),
-        dataFimPrevista: new Date(dataFimPrevista),
+        dataFimPrevista: dataFimPrevista ? new Date(dataFimPrevista) : null,
         orcamentoM3,
         orcamentoReais,
         analiseIA,

@@ -21,7 +21,7 @@ export default async function EditarObraPage({ params }: Props) {
   const initial = {
     nome:            obra.nome,
     dataInicio:      toDateInput(obra.dataInicio),
-    dataFimPrevista: toDateInput(obra.dataFimPrevista),
+    dataFimPrevista: obra.dataFimPrevista ? toDateInput(obra.dataFimPrevista) : '',
     orcamentoM3:     obra.orcamentoM3,
     orcamentoReais:  obra.orcamentoReais,
     pecas: obra.pecas.map(p => ({

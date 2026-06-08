@@ -6,14 +6,14 @@ const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
 export interface AnaliseInput {
   nome: string
   dataInicio: Date | string
-  dataFimPrevista: Date | string
+  dataFimPrevista: Date | string | null
   dataFimEstimada: Date | string
-  viabilidade: string
+  viabilidade: string | null
   totalPecas: number
   totalM3: number
   orcamentoReais: number
   diasEstimados: number
-  diasRestantes: number
+  diasRestantes: number | null
   previsoes: { etapaLabel: string; diasEstimados: number; dataInicio: Date | string; dataFim: Date | string; taxaUtilizada: number }[]
   pecas: { tipo: string; quantidade: number; comprimento: number; largura: number }[]
 }
@@ -37,14 +37,17 @@ export async function gerarAnaliseIA(input: AnaliseInput): Promise<string> {
 DADOS DA OBRA:
 - Nome: ${input.nome}
 - Início: ${formatDateShort(input.dataInicio)}
-- Prazo contratual: ${formatDateShort(input.dataFimPrevista)}
+- Prazo contratual: ${input.dataFimPrevista ? formatDateShort(input.dataFimPrevista) : 'não definido'}
 - Fim estimado pelo sistema: ${formatDateShort(input.dataFimEstimada)}
-- Viabilidade: ${getViabilidadeLabel(input.viabilidade)}
+- Viabilidade: ${input.viabilidade ? getViabilidadeLabel(input.viabilidade) : 'sem avaliação (obra sem prazo final definido)'}
 - Total de peças: ${input.totalPecas}
 - Volume: ${formatM3(input.totalM3)}
 - Orçamento: ${formatCurrency(input.orcamentoReais)}
-- Dias totais estimados: ${input.diasEstimados}d
-- Diferença prazo/estimativa: ${input.diasRestantes >= 0 ? `${input.diasRestantes}d de folga` : `${Math.abs(input.diasRestantes)}d de atraso`}
+- Dias totais estimados: ${input.diasEstimados}d${
+    input.dataFimPrevista && input.diasRestantes != null
+      ? `\n- Diferença prazo/estimativa: ${input.diasRestantes >= 0 ? `${input.diasRestantes}d de folga` : `${Math.abs(input.diasRestantes)}d de atraso`}`
+      : ''
+  }
 
 CRONOGRAMA POR ETAPA:
 ${etapasTexto}

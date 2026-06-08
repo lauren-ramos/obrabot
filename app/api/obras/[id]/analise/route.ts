@@ -25,13 +25,18 @@ export async function POST(
     const totalPecas = obra.pecas.reduce((s, p) => s + p.quantidade, 0)
     const dataFimEstimada = obra.previsoes.reduce<Date>(
       (max, e) => (e.dataFim > max ? e.dataFim : max),
-      obra.previsoes[0]?.dataFim ?? obra.dataFimPrevista
+      obra.previsoes[0]?.dataFim ?? obra.dataInicio
     )
-    const diff = differenceInDays(dataFimEstimada, obra.dataFimPrevista)
     const diasEstimados = differenceInDays(dataFimEstimada, obra.dataInicio)
-    const diasRestantes = differenceInDays(obra.dataFimPrevista, dataFimEstimada)
-    const viabilidade =
-      diff <= 0 ? 'viavel' : diff <= Math.max(15, diasEstimados * 0.15) ? 'risco' : 'inviavel'
+    // Prazo final opcional: sem ele não há viabilidade nem dias restantes.
+    let viabilidade: 'viavel' | 'risco' | 'inviavel' | null = null
+    let diasRestantes: number | null = null
+    if (obra.dataFimPrevista) {
+      const diff = differenceInDays(dataFimEstimada, obra.dataFimPrevista)
+      diasRestantes = differenceInDays(obra.dataFimPrevista, dataFimEstimada)
+      viabilidade =
+        diff <= 0 ? 'viavel' : diff <= Math.max(15, diasEstimados * 0.15) ? 'risco' : 'inviavel'
+    }
 
     const analise = await gerarAnaliseIA({
       nome: obra.nome,

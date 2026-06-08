@@ -34,7 +34,8 @@ export async function PATCH(
       if (!obra) {
         return NextResponse.json({ error: 'Obra não encontrada' }, { status: 404 })
       }
-      const dentroDoPrazo = concluidaEm <= obra.dataFimPrevista
+      // Sem prazo final definido não há "dentro do prazo" (null)
+      const dentroDoPrazo = obra.dataFimPrevista ? concluidaEm <= obra.dataFimPrevista : null
       const updated = await prisma.obra.update({
         where: { id: params.id },
         data: { status: 'concluida', concluidaEm },
@@ -105,7 +106,7 @@ export async function PUT(
         analiseIA = await gerarAnaliseIA({
           nome,
           dataInicio,
-          dataFimPrevista,
+          dataFimPrevista: dataFimPrevista || null,
           dataFimEstimada: calc.dataFimEstimada,
           viabilidade: calc.viabilidade,
           totalPecas: calc.totalPecas,
@@ -136,7 +137,7 @@ export async function PUT(
         data: {
           nome,
           dataInicio:      new Date(dataInicio),
-          dataFimPrevista: new Date(dataFimPrevista),
+          dataFimPrevista: dataFimPrevista ? new Date(dataFimPrevista) : null,
           orcamentoM3:     orcM3,
           orcamentoReais:  parseFloat(orcamentoReais),
           status: novoStatus,

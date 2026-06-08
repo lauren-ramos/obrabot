@@ -11,7 +11,7 @@ import type { EtapaKey, PecaFormData, Viabilidade } from '@/types'
 
 export interface PrevisaoInput {
   dataInicio: string
-  dataFimPrevista: string
+  dataFimPrevista?: string | null // ausente/'' = sem prazo final definido
   orcamentoM3: number
   pecas: PecaFormData[]
 }
@@ -19,11 +19,11 @@ export interface PrevisaoInput {
 export interface PrevisaoCalculada {
   etapas: EtapaForecast[]
   dataFimEstimada: Date
-  viabilidade: Viabilidade
+  viabilidade: Viabilidade | null
   percentualRisco: number
   totalPecas: number
   diasEstimados: number
-  diasRestantes: number
+  diasRestantes: number | null
   taxasUsadas: Partial<Record<EtapaKey, number>>
   fontesDados: { plannix: boolean; programacao: boolean; montagem: boolean }
 }
@@ -47,7 +47,8 @@ export async function calcularPrevisaoCompleta(
   )
 
   const dtInicio = parseISO(dataInicio)
-  const dtFimPrevista = parseISO(dataFimPrevista)
+  // Prazo final é opcional: sem ele, não há avaliação de viabilidade.
+  const dtFimPrevista = dataFimPrevista ? parseISO(dataFimPrevista) : null
 
   const etapas = calcularPrevisao(dtInicio, orcamentoM3, pecas, {
     plannix,
@@ -59,14 +60,19 @@ export async function calcularPrevisaoCompleta(
     (max, e) => (e.dataFim > max ? e.dataFim : max),
     etapas[0].dataFim
   )
-  const { viabilidade, percentualRisco } = avaliarViabilidade(
-    dtFimPrevista,
-    dataFimEstimada
-  )
+
+  let viabilidade: Viabilidade | null = null
+  let percentualRisco = 0
+  let diasRestantes: number | null = null
+  if (dtFimPrevista) {
+    const aval = avaliarViabilidade(dtFimPrevista, dataFimEstimada)
+    viabilidade = aval.viabilidade
+    percentualRisco = aval.percentualRisco
+    diasRestantes = differenceInDays(dtFimPrevista, dataFimEstimada)
+  }
 
   const totalPecas = pecas.reduce((s, p) => s + p.quantidade, 0)
   const diasEstimados = differenceInDays(dataFimEstimada, dtInicio)
-  const diasRestantes = differenceInDays(dtFimPrevista, dataFimEstimada)
 
   return {
     etapas,

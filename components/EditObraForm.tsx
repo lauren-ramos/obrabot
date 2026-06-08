@@ -100,7 +100,8 @@ export default function EditObraForm({ obraId, initial }: Props) {
     }
   }
 
-  const ok = form.nome && form.dataInicio && form.dataFimPrevista && form.orcamentoM3 > 0 &&
+  // Prazo final (dataFimPrevista) é opcional
+  const ok = form.nome && form.dataInicio && form.orcamentoM3 > 0 &&
     form.pecas.every(p => p.tipo && p.comprimento > 0 && p.largura > 0 && p.quantidade > 0)
 
   async function handleSave() {
@@ -186,7 +187,7 @@ export default function EditObraForm({ obraId, initial }: Props) {
             <input type="date" value={form.dataInicio} onChange={e => upd('dataInicio', e.target.value)} className={inp} />
           </div>
           <div>
-            <label className={lbl}><Calendar size={13} className="text-orange-500" /> Data de Fim Prevista *</label>
+            <label className={lbl}><Calendar size={13} className="text-orange-500" /> Prazo Final <span className="text-slate-400 font-normal">(opcional)</span></label>
             <input type="date" value={form.dataFimPrevista} min={form.dataInicio}
               onChange={e => upd('dataFimPrevista', e.target.value)} className={inp} />
           </div>

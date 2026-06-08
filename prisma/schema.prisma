@@ -14,7 +14,7 @@ model Obra {
   id              String          @id @default(cuid())
   nome            String
   dataInicio      DateTime
-  dataFimPrevista DateTime
+  dataFimPrevista DateTime?
   orcamentoM3     Float
   orcamentoReais  Float
   status          String          @default("em_andamento")

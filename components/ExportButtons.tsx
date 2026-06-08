@@ -41,11 +41,11 @@ export default function ExportButtons({ resultado }: { resultado: PrevisaoResult
       doc.setFont('helvetica', 'normal')
       doc.setTextColor(100, 116, 139)
       doc.text(`Início: ${formatDateShort(resultado.obra.dataInicio)}`, 14, 60)
-      doc.text(`Prazo: ${formatDateShort(resultado.obra.dataFimPrevista)}`, 80, 60)
+      doc.text(`Prazo: ${resultado.obra.dataFimPrevista ? formatDateShort(resultado.obra.dataFimPrevista) : '—'}`, 80, 60)
       doc.text(`Orçamento: ${formatCurrency(resultado.obra.orcamentoReais)}`, 150, 60)
       doc.text(`Volume: ${formatM3(resultado.totalM3)}`, 14, 67)
       doc.text(`Total de Peças: ${resultado.totalPecas}`, 80, 67)
-      doc.text(`Viabilidade: ${getViabilidadeLabel(resultado.viabilidade)}`, 150, 67)
+      doc.text(`Viabilidade: ${resultado.viabilidade ? getViabilidadeLabel(resultado.viabilidade) : '—'}`, 150, 67)
 
       // Tabela etapas
       autoTable({
@@ -112,13 +112,13 @@ export default function ExportButtons({ resultado }: { resultado: PrevisaoResult
         ['PREVIOBRA IA - Previsão de Encerramento de Obra'], [],
         ['Obra',            resultado.obra.nome],
         ['Data de Início',  formatDateShort(resultado.obra.dataInicio)],
-        ['Prazo Previsto',  formatDateShort(resultado.obra.dataFimPrevista)],
+        ['Prazo Previsto',  resultado.obra.dataFimPrevista ? formatDateShort(resultado.obra.dataFimPrevista) : '—'],
         ['Fim Estimado',    formatDateShort(resultado.dataFimEstimada)],
         ['Orçamento (m³)',  resultado.totalM3],
         ['Orçamento (R$)',  resultado.obra.orcamentoReais],
         ['Total de Peças',  resultado.totalPecas],
         ['Dias Estimados',  resultado.diasEstimados],
-        ['Viabilidade',     getViabilidadeLabel(resultado.viabilidade)],
+        ['Viabilidade',     resultado.viabilidade ? getViabilidadeLabel(resultado.viabilidade) : '—'],
       ])
       wsResumo['!cols'] = [{ wch: 20 }, { wch: 30 }]
       XLSX.utils.book_append_sheet(wb, wsResumo, 'Resumo')

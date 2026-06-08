@@ -34,8 +34,9 @@ export default function PrevisaoView({ resultado }: { resultado: PrevisaoResult 
     obra, previsoes, viabilidade, percentualRisco,
     totalPecas, totalM3, diasRestantes, diasEstimados,
   } = resultado
-  const diasDiff = Math.abs(diasRestantes)
-  const atrasado = diasRestantes < 0
+  const semPrazo = viabilidade == null || diasRestantes == null
+  const diasDiff = diasRestantes != null ? Math.abs(diasRestantes) : 0
+  const atrasado = diasRestantes != null && diasRestantes < 0
 
   return (
     <div className="space-y-5">
@@ -45,40 +46,54 @@ export default function PrevisaoView({ resultado }: { resultado: PrevisaoResult 
           <div>
             <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-1">{obra.nome}</h2>
             <p className="text-slate-500 text-sm">
-              Início em {formatDate(obra.dataInicio)} · Prazo até {formatDate(obra.dataFimPrevista)}
+              Início em {formatDate(obra.dataInicio)}
+              {obra.dataFimPrevista
+                ? ` · Prazo até ${formatDate(obra.dataFimPrevista)}`
+                : ' · sem prazo final definido'}
             </p>
           </div>
-          <div className="animate-bounce-in">
-            <ViabilidadeBadge value={viabilidade} />
-          </div>
+          {viabilidade && (
+            <div className="animate-bounce-in">
+              <ViabilidadeBadge value={viabilidade} />
+            </div>
+          )}
         </div>
 
-        {/* Faixa de viabilidade */}
-        <div className={`mt-4 flex items-center gap-3 p-3.5 rounded-xl border animate-fade-up delay-100 ${
-          viabilidade === 'viavel'
-            ? 'bg-green-50 dark:bg-green-500/10 border-green-200 dark:border-green-500/20'
-            : viabilidade === 'risco'
-            ? 'bg-yellow-50 dark:bg-yellow-500/10 border-yellow-200 dark:border-yellow-500/20'
-            : 'bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/20'
-        }`}>
-          {viabilidade === 'viavel'
-            ? <CheckCircle2 size={20} className="text-green-500 flex-shrink-0" />
-            : viabilidade === 'risco'
-            ? <AlertTriangle size={20} className="text-yellow-500 flex-shrink-0" />
-            : <TrendingDown  size={20} className="text-red-500 flex-shrink-0" />
-          }
-          <p className={`text-sm font-medium ${
-            viabilidade === 'viavel'  ? 'text-green-700 dark:text-green-300'
-            : viabilidade === 'risco' ? 'text-yellow-700 dark:text-yellow-300'
-            : 'text-red-700 dark:text-red-300'
+        {/* Faixa de viabilidade — só quando há prazo final definido */}
+        {viabilidade ? (
+          <div className={`mt-4 flex items-center gap-3 p-3.5 rounded-xl border animate-fade-up delay-100 ${
+            viabilidade === 'viavel'
+              ? 'bg-green-50 dark:bg-green-500/10 border-green-200 dark:border-green-500/20'
+              : viabilidade === 'risco'
+              ? 'bg-yellow-50 dark:bg-yellow-500/10 border-yellow-200 dark:border-yellow-500/20'
+              : 'bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/20'
           }`}>
             {viabilidade === 'viavel'
-              ? `Prazo viável. A obra deve ser concluída ${diasDiff} dia${diasDiff !== 1 ? 's' : ''} antes do previsto.`
+              ? <CheckCircle2 size={20} className="text-green-500 flex-shrink-0" />
               : viabilidade === 'risco'
-              ? `Atenção: estimativa ultrapassa o prazo em ${diasDiff} dia${diasDiff !== 1 ? 's' : ''} (${percentualRisco}% de risco).`
-              : `Prazo inviável. Conclusão estimada excede ${diasDiff} dia${diasDiff !== 1 ? 's' : ''} além do prazo (${percentualRisco}%).`}
-          </p>
-        </div>
+              ? <AlertTriangle size={20} className="text-yellow-500 flex-shrink-0" />
+              : <TrendingDown  size={20} className="text-red-500 flex-shrink-0" />
+            }
+            <p className={`text-sm font-medium ${
+              viabilidade === 'viavel'  ? 'text-green-700 dark:text-green-300'
+              : viabilidade === 'risco' ? 'text-yellow-700 dark:text-yellow-300'
+              : 'text-red-700 dark:text-red-300'
+            }`}>
+              {viabilidade === 'viavel'
+                ? `Prazo viável. A obra deve ser concluída ${diasDiff} dia${diasDiff !== 1 ? 's' : ''} antes do previsto.`
+                : viabilidade === 'risco'
+                ? `Atenção: estimativa ultrapassa o prazo em ${diasDiff} dia${diasDiff !== 1 ? 's' : ''} (${percentualRisco}% de risco).`
+                : `Prazo inviável. Conclusão estimada excede ${diasDiff} dia${diasDiff !== 1 ? 's' : ''} além do prazo (${percentualRisco}%).`}
+            </p>
+          </div>
+        ) : (
+          <div className="mt-4 flex items-center gap-3 p-3.5 rounded-xl border bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-white/10 animate-fade-up delay-100">
+            <Calendar size={20} className="text-slate-400 flex-shrink-0" />
+            <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
+              Sem prazo final definido — exibindo apenas a previsão final estimada ({formatDateShort(resultado.dataFimEstimada)}).
+            </p>
+          </div>
+        )}
 
         <div className="mt-4 pt-4 border-t border-slate-100 dark:border-white/5 animate-fade-up delay-150">
           <ExportButtons resultado={resultado} />
@@ -90,10 +105,10 @@ export default function PrevisaoView({ resultado }: { resultado: PrevisaoResult 
         {[
           {
             icon: <Calendar size={18} className="text-orange-500" />,
-            label: 'Fim Estimado',
+            label: 'Previsão Final',
             value: formatDateShort(resultado.dataFimEstimada),
-            sub: atrasado ? `+${diasDiff}d do prazo` : `-${diasDiff}d do prazo`,
-            subColor: atrasado ? 'text-red-500' : 'text-green-600 dark:text-green-400',
+            sub: semPrazo ? 'sem prazo p/ comparar' : atrasado ? `+${diasDiff}d do prazo` : `-${diasDiff}d do prazo`,
+            subColor: semPrazo ? undefined : atrasado ? 'text-red-500' : 'text-green-600 dark:text-green-400',
             delay: 0,
           },
           {
