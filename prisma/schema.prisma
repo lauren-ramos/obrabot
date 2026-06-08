@@ -1,0 +1,85 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["multiSchema"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+  schemas   = ["previobra"]
+}
+
+model Obra {
+  id              String          @id @default(cuid())
+  nome            String
+  dataInicio      DateTime
+  dataFimPrevista DateTime
+  orcamentoM3     Float
+  orcamentoReais  Float
+  status          String          @default("em_andamento")
+  concluidaEm     DateTime?
+  analiseIA       String?
+  analiseIAEm     DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  pecas           Peca[]
+  previsoes       PrevisaoEtapa[]
+  anexos          Anexo[]
+
+  @@schema("previobra")
+}
+
+model Anexo {
+  id        String   @id @default(cuid())
+  obraId    String
+  nome      String
+  categoria String   @default("outro") // contrato | projeto | outro
+  path      String
+  url       String
+  mimeType  String?
+  tamanho   Int?
+  createdAt DateTime @default(now())
+  obra      Obra     @relation(fields: [obraId], references: [id], onDelete: Cascade)
+
+  @@schema("previobra")
+}
+
+model Peca {
+  id          String  @id @default(cuid())
+  obraId      String
+  secao       String?
+  tipo        String
+  comprimento Float
+  largura     Float
+  volume      Float?
+  quantidade  Int
+  obra        Obra   @relation(fields: [obraId], references: [id], onDelete: Cascade)
+
+  @@schema("previobra")
+}
+
+model PrevisaoEtapa {
+  id            String   @id @default(cuid())
+  obraId        String
+  etapa         String
+  etapaLabel    String
+  dataInicio    DateTime
+  dataFim       DateTime
+  diasEstimados Float
+  taxaUtilizada Float
+  observacoes   String?
+  obra          Obra     @relation(fields: [obraId], references: [id], onDelete: Cascade)
+
+  @@schema("previobra")
+}
+
+model TaxaHistorica {
+  id        String   @id @default(cuid())
+  etapa     String   @unique
+  taxa      Float
+  fonte     String
+  updatedAt DateTime @updatedAt
+
+  @@schema("previobra")
+}

@@ -1,0 +1,76 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * { box-sizing: border-box; }
+
+  body {
+    @apply bg-slate-50 dark:bg-[#0B1120] text-slate-900 dark:text-white;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+    transition: background-color 0.25s ease, color 0.2s ease;
+  }
+
+  /* Date picker */
+  input[type='date']::-webkit-calendar-picker-indicator {
+    filter: invert(0.5); cursor: pointer;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { @apply bg-transparent; }
+  ::-webkit-scrollbar-thumb { @apply bg-slate-300 dark:bg-slate-700 rounded-full; }
+  ::-webkit-scrollbar-thumb:hover { background: #F97316; }
+}
+
+@layer utilities {
+  /* Stagger helpers */
+  .delay-50  { animation-delay:  50ms; }
+  .delay-100 { animation-delay: 100ms; }
+  .delay-150 { animation-delay: 150ms; }
+  .delay-200 { animation-delay: 200ms; }
+  .delay-250 { animation-delay: 250ms; }
+  .delay-300 { animation-delay: 300ms; }
+  .delay-400 { animation-delay: 400ms; }
+  .delay-500 { animation-delay: 500ms; }
+
+  /* Shimmer skeleton */
+  .skeleton {
+    @apply bg-slate-200 dark:bg-slate-700 rounded-lg overflow-hidden relative;
+  }
+  .skeleton::after {
+    content: '';
+    @apply absolute inset-0;
+    background: theme('backgroundImage.shimmer-light');
+    background-size: 200% 100%;
+    animation: shimmer 1.8s infinite linear;
+  }
+  .dark .skeleton::after {
+    background: theme('backgroundImage.shimmer');
+    background-size: 200% 100%;
+  }
+
+  /* Card hover lift */
+  .card-hover {
+    @apply transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg;
+  }
+  .card-hover-sm {
+    @apply transition-all duration-150 hover:-translate-y-px hover:shadow-md;
+  }
+
+  /* Button press */
+  .btn-press {
+    @apply active:scale-[0.96] transition-transform duration-75;
+  }
+
+  /* Focus ring */
+  .input-focus {
+    @apply focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500/60;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+
+  /* Transition sidebar */
+  .sidebar-transition {
+    transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+  }
+}

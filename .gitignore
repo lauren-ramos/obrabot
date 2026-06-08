@@ -1,0 +1,36 @@
+# Dependências (O MAIS IMPORTANTE)
+/node_modules
+/.pnp
+.pnp.js
+
+# Testing
+/coverage
+
+# Next.js
+/.next/
+/out/
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# Produção
+/build
+
+# Misc
+.DS_Store
+*.pem
+
+# Claude Code (config de ferramentas, não faz parte do app)
+.claude/
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+ts-debug.log*
+
+# Local Env Files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
