@@ -193,20 +193,21 @@ const ORDEM_ETAPAS: EtapaDef[] = [
 
 // PRODUÇÃO (Finish-to-Finish): as etapas começam juntas, no início da obra
 // (produção liberada durante o projeto), rodam em paralelo, mas NENHUMA pode
-// terminar antes da etapa de produção anterior — corte → armação → forma.
-// O mapa diz "qual etapa eu não posso terminar antes".
+// terminar antes da etapa de produção anterior — corte → armação → forma e,
+// depois da concretagem, o acabamento. O mapa diz "qual etapa eu não posso
+// terminar antes". O acabamento roda em paralelo (não em série) para o
+// cronograma bater com o histórico real de fabricação.
 const FF_ANTERIOR: Partial<Record<EtapaKey, EtapaKey>> = {
   armacao: 'corte',
   forma: 'armacao',
+  acabamento: 'concretagem',
 }
 
 // PÓS-PRODUÇÃO (Finish-to-Start): só COMEÇAM depois que a etapa anterior termina.
 // Concretagem é física: só dá para concretar depois que a fôrma está pronta —
-// logo começa quando a forma termina (e não em paralelo). Daí para frente a
-// cadeia segue sequencial: acabamento → expedição → montagem.
+// logo começa quando a forma termina. Expedição e montagem vêm na sequência.
 const FS_ANTERIOR: Partial<Record<EtapaKey, EtapaKey>> = {
   concretagem: 'forma',
-  acabamento: 'concretagem',
   expedicao: 'acabamento',
   montagem: 'expedicao',
 }

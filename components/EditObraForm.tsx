@@ -102,7 +102,10 @@ export default function EditObraForm({ obraId, initial }: Props) {
       if (data.dataInicio || data.dataFimPrevista) campos.push('datas')
       if (ehContrato && (data.orcamentoM3 || data.orcamentoReais)) campos.push('orçamento')
       const tipoDoc = data.categoria && data.categoria !== 'outro' ? ` · doc: ${data.categoria}` : ''
-      setImportMsg(`Importado: ${pecas.length} peça(s)${campos.length ? ' · ' + campos.join(', ') : ''}${tipoDoc}. O arquivo será anexado ao salvar. Revise antes.`)
+      const doc = data.documento as { total?: number; unidade?: string } | undefined
+      const totalQtd = pecas.reduce((s, p) => s + (p.quantidade || 0), 0)
+      const cont = doc?.total ? ` · ${doc.total} ${doc.unidade} analisada(s)` : ''
+      setImportMsg(`Importado: ${totalQtd} peça(s) em ${pecas.length} tipo(s)${cont}${campos.length ? ' · ' + campos.join(', ') : ''}${tipoDoc}. O arquivo será anexado ao salvar. Revise antes.`)
     } catch (e) {
       setImportErro(e instanceof Error ? e.message : 'Erro ao importar arquivo')
     } finally {
