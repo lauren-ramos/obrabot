@@ -5,6 +5,15 @@ import { FileDown, FileSpreadsheet, Loader2 } from 'lucide-react'
 import { formatDateShort, formatCurrency, formatM3, getViabilidadeLabel } from '@/lib/utils'
 import type { PrevisaoResult } from '@/types'
 
+// A fonte padrão do jsPDF (Helvetica/WinAnsi) não tem alguns símbolos Unicode
+// usados nas observações (ex.: a seta "→"), que viram "!" e ainda bagunçam a
+// medição de largura do autoTable. Troca por equivalentes ASCII antes de imprimir.
+const pdfText = (s: unknown): string =>
+  String(s ?? '')
+    .replace(/[→⟶]/g, '->')
+    .replace(/[≤]/g, '<=')
+    .replace(/[≥]/g, '>=')
+
 export default function ExportButtons({ resultado }: { resultado: PrevisaoResult }) {
   const [loadingPdf,  setLoadingPdf]  = useState(false)
   const [loadingXlsx, setLoadingXlsx] = useState(false)
@@ -56,8 +65,8 @@ export default function ExportButtons({ resultado }: { resultado: PrevisaoResult
           formatDateShort(p.dataInicio),
           formatDateShort(p.dataFim),
           p.diasEstimados,
-          p.taxaUtilizada > 0 ? p.taxaUtilizada : '-',
-          p.observacoes ?? '-',
+          p.taxaUtilizada > 0 ? Math.round(p.taxaUtilizada * 10) / 10 : '-',
+          pdfText(p.observacoes ?? '-'),
         ]),
         headStyles:          { fillColor: [249, 115, 22], textColor: 255, fontStyle: 'bold' },
         alternateRowStyles:  { fillColor: [241, 245, 249] },

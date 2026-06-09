@@ -6,7 +6,9 @@ export const runtime = 'nodejs'
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
 
 const MAX_BYTES = 15 * 1024 * 1024
-const MAX_CHARS = 16000
+// A tier on_demand do Groq limita 12k tokens/min (input + max_tokens reservado).
+// Mantemos o texto enxuto para o pior caso caber na janela com folga.
+const MAX_CHARS = 9000
 
 // Extrai texto bruto do arquivo conforme o tipo.
 async function extrairTexto(file: File): Promise<string> {
@@ -37,6 +39,7 @@ async function extrairTexto(file: File): Promise<string> {
 const SYSTEM = `Você extrai dados de obras de pré-moldados de concreto a partir de documentos (planilhas, contratos, listas de peças).
 Responda SOMENTE com um objeto JSON válido, sem comentários, no formato:
 {
+  "categoria": "contrato" | "projeto" | "outro",
   "nome": string | null,
   "dataInicio": "YYYY-MM-DD" | null,
   "dataFimPrevista": "YYYY-MM-DD" | null,
@@ -47,10 +50,13 @@ Responda SOMENTE com um objeto JSON válido, sem comentários, no formato:
   ]
 }
 Regras:
+- "categoria": classifique o documento. Use "contrato" para contratos/propostas comerciais (têm partes, valores, cláusulas, prazos). Use "projeto" para projetos/plantas/memoriais descritivos. Caso contrário use "outro" (ex.: lista de peças, planilha de produção).
 - comprimento e largura em METROS; volume em METROS CÚBICOS (m³) por peça; quantidade inteira.
 - Use ponto como separador decimal. Converta "1.234,56" (pt-BR) corretamente para number.
 - "secao" é o agrupamento/bloco da peça quando existir (ex.: "Bloco A"); senão null.
 - "tipo" é o nome do produto/peça (ex.: Viga, Pilar, Laje, Painel…). Mantenha o texto original se não reconhecer.
+- orcamentoReais/orcamentoM3: extraia SOMENTE se o valor estiver EXPLÍCITO no documento. Contratos costumam ter o valor — extraia. Listas de peças/planilhas de produção normalmente NÃO têm orçamento — nesse caso use null. Nunca invente nem estime o orçamento.
+- Sempre tente extrair "nome" da obra e "dataInicio" quando aparecerem.
 - Se um campo não estiver no documento, use null (ou [] para pecas). Nunca invente valores.`
 
 export async function POST(req: Request) {
@@ -95,7 +101,7 @@ export async function POST(req: Request) {
         { role: 'user', content: `Documento:\n\n${texto}` },
       ],
       temperature: 0.1,
-      max_tokens: 4000,
+      max_tokens: 2500,
       response_format: { type: 'json_object' },
     })
 
@@ -129,7 +135,13 @@ export async function POST(req: Request) {
       }
     })
 
+    const CATEGORIAS = ['contrato', 'projeto', 'outro']
+    const categoria = CATEGORIAS.includes(String(parsed.categoria))
+      ? String(parsed.categoria)
+      : 'outro'
+
     return NextResponse.json({
+      categoria,
       nome: parsed.nome ? String(parsed.nome) : '',
       dataInicio: parsed.dataInicio ? String(parsed.dataInicio) : '',
       dataFimPrevista: parsed.dataFimPrevista ? String(parsed.dataFimPrevista) : '',
@@ -140,9 +152,14 @@ export async function POST(req: Request) {
   } catch (err) {
     console.error('[POST /api/ai/extrair]', err)
     const status = (err as { status?: number })?.status
-    if (status === 429) {
+    const code = (err as { error?: { error?: { code?: string } } })?.error?.error?.code
+    if (status === 429 || code === 'rate_limit_exceeded') {
       return NextResponse.json(
-        { error: 'Limite de uso da IA (Groq) atingido. Tente novamente mais tarde.' },
+        {
+          error:
+            'Limite de uso da IA (Groq) atingido (12k tokens/min na tier gratuita). ' +
+            'Aguarde alguns segundos e tente novamente, ou envie um arquivo menor.',
+        },
         { status: 429 }
       )
     }

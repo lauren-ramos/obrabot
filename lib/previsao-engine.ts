@@ -193,17 +193,20 @@ const ORDEM_ETAPAS: EtapaDef[] = [
 
 // PRODUÇÃO (Finish-to-Finish): as etapas começam juntas, no início da obra
 // (produção liberada durante o projeto), rodam em paralelo, mas NENHUMA pode
-// terminar antes da etapa de produção anterior — corte → armação → forma →
-// concretagem → acabamento. O mapa diz "qual etapa eu não posso terminar antes".
+// terminar antes da etapa de produção anterior — corte → armação → forma.
+// O mapa diz "qual etapa eu não posso terminar antes".
 const FF_ANTERIOR: Partial<Record<EtapaKey, EtapaKey>> = {
   armacao: 'corte',
   forma: 'armacao',
-  concretagem: 'forma',
-  acabamento: 'concretagem',
 }
 
-// PÓS-PRODUÇÃO (Finish-to-Start): só começam depois que a etapa anterior termina.
+// PÓS-PRODUÇÃO (Finish-to-Start): só COMEÇAM depois que a etapa anterior termina.
+// Concretagem é física: só dá para concretar depois que a fôrma está pronta —
+// logo começa quando a forma termina (e não em paralelo). Daí para frente a
+// cadeia segue sequencial: acabamento → expedição → montagem.
 const FS_ANTERIOR: Partial<Record<EtapaKey, EtapaKey>> = {
+  concretagem: 'forma',
+  acabamento: 'concretagem',
   expedicao: 'acabamento',
   montagem: 'expedicao',
 }
@@ -268,10 +271,14 @@ export function calcularPrevisao(
     // Início: produção começa no início da obra (paralelo). Pós-produção
     // (expedição/montagem) só começa quando a etapa anterior termina.
     let dataInicioEtapa = inicio
+    let iniciadaAposFS = false
     const fsAnt = FS_ANTERIOR[def.key]
     if (fsAnt) {
       const fimFs = fimPorEtapa[fsAnt]
-      if (fimFs && fimFs > dataInicioEtapa) dataInicioEtapa = fimFs
+      if (fimFs && fimFs > dataInicioEtapa) {
+        dataInicioEtapa = fimFs
+        iniciadaAposFS = true
+      }
     }
 
     // Fim natural = início + duração. Mas na produção (Finish-to-Finish) a etapa
@@ -292,6 +299,9 @@ export function calcularPrevisao(
       leadUteis != null
         ? `Plannix ${leadCorridos!.toFixed(0)}d corridos (${Math.round(leadUteis)}d úteis) vs volume ${Math.ceil(diasVolume)}d → ${dias}d`
         : descVolume
+    if (iniciadaAposFS) {
+      observacoes += ` · inicia após o fim da etapa anterior (${fsAnt})`
+    }
     if (esticadaPorFF) {
       observacoes += ` · alinhada ao fim da etapa anterior (${ffAnt})`
     }

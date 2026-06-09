@@ -23,10 +23,12 @@ export async function PATCH(
   { params }: { params: { id: string } }
 ) {
   try {
-    const { action } = await req.json()
+    const { action, concluidaEm: concluidaEmRaw } = await req.json()
 
     if (action === 'concluir') {
-      const concluidaEm = new Date()
+      // Data informada pelo usuário (yyyy-MM-dd) ou hoje, se não informada.
+      const informada = concluidaEmRaw ? new Date(concluidaEmRaw) : null
+      const concluidaEm = informada && !isNaN(informada.getTime()) ? informada : new Date()
       const obra = await prisma.obra.findUnique({
         where: { id: params.id },
         select: { dataFimPrevista: true },

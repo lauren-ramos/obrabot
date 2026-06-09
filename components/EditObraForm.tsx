@@ -32,6 +32,9 @@ export default function EditObraForm({ obraId, initial }: Props) {
   const [importMsg,  setImportMsg]  = useState('')
   const [importErro, setImportErro] = useState('')
   const importRef = useRef<HTMLInputElement>(null)
+  // Arquivo importado pela IA: anexado à obra ao salvar.
+  const [importFile,      setImportFile]      = useState<File | null>(null)
+  const [importCategoria, setImportCategoria] = useState('outro')
 
   // Linhas em modo "escrita livre": já começam ativas se o tipo salvo não está na lista
   const [customTipo, setCustomTipo] = useState<Set<number>>(() => {
@@ -76,22 +79,30 @@ export default function EditObraForm({ obraId, initial }: Props) {
       const novoCustom = new Set<number>()
       pecas.forEach((p, i) => { if (p.tipo && !TIPOS.includes(p.tipo)) novoCustom.add(i) })
 
+      // Orçamento só é preenchido automaticamente quando o documento é um
+      // contrato (onde o valor está explícito).
+      const ehContrato = data.categoria === 'contrato'
       setForm((x) => ({
         ...x,
         nome:            data.nome || x.nome,
         dataInicio:      data.dataInicio || x.dataInicio,
         dataFimPrevista: data.dataFimPrevista || x.dataFimPrevista,
-        orcamentoM3:     data.orcamentoM3 ?? x.orcamentoM3,
-        orcamentoReais:  data.orcamentoReais ?? x.orcamentoReais,
+        orcamentoM3:     ehContrato ? (data.orcamentoM3 ?? x.orcamentoM3) : x.orcamentoM3,
+        orcamentoReais:  ehContrato ? (data.orcamentoReais ?? x.orcamentoReais) : x.orcamentoReais,
         pecas:           pecas.length ? pecas : x.pecas,
       }))
       if (pecas.length) setCustomTipo(novoCustom)
 
+      // Guarda o arquivo para anexá-lo à obra ao salvar.
+      setImportFile(file)
+      setImportCategoria(data.categoria || 'outro')
+
       const campos: string[] = []
       if (data.nome) campos.push('nome')
       if (data.dataInicio || data.dataFimPrevista) campos.push('datas')
-      if (data.orcamentoM3 || data.orcamentoReais) campos.push('orçamento')
-      setImportMsg(`Importado: ${pecas.length} peça(s)${campos.length ? ' · ' + campos.join(', ') : ''}. Revise antes de salvar.`)
+      if (ehContrato && (data.orcamentoM3 || data.orcamentoReais)) campos.push('orçamento')
+      const tipoDoc = data.categoria && data.categoria !== 'outro' ? ` · doc: ${data.categoria}` : ''
+      setImportMsg(`Importado: ${pecas.length} peça(s)${campos.length ? ' · ' + campos.join(', ') : ''}${tipoDoc}. O arquivo será anexado ao salvar. Revise antes.`)
     } catch (e) {
       setImportErro(e instanceof Error ? e.message : 'Erro ao importar arquivo')
     } finally {
@@ -114,6 +125,20 @@ export default function EditObraForm({ obraId, initial }: Props) {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Erro ao salvar')
+
+      // Anexa o arquivo importado pela IA (melhor-esforço, não bloqueia o salvar).
+      if (importFile) {
+        try {
+          const fd = new FormData()
+          fd.append('file', importFile)
+          fd.append('categoria', importCategoria)
+          await fetch(`/api/obras/${obraId}/anexos`, { method: 'POST', body: fd })
+          setImportFile(null)
+        } catch (e) {
+          console.error('[anexar arquivo importado]', e)
+        }
+      }
+
       setSaved(true)
       setTimeout(() => {
         router.push(`/obras/${obraId}`)
