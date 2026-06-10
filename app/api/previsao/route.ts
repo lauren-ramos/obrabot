@@ -10,7 +10,6 @@ export async function POST(req: Request) {
 
     const { nome, dataInicio, dataFimPrevista, orcamentoM3, orcamentoReais, pecas } = body
 
-    // Prazo final (dataFimPrevista) é opcional.
     if (!nome || !dataInicio || !pecas?.length) {
       return NextResponse.json({ error: 'Dados incompletos' }, { status: 400 })
     }
@@ -22,9 +21,7 @@ export async function POST(req: Request) {
       pecas,
     })
 
-    // Gera a análise da IA uma única vez (a "primeira vez"), melhor-esforço:
-    // se a Groq falhar (cota/chave), a obra é salva sem análise e o usuário
-    // pode gerá-la depois pelo botão.
+    // Melhor-esforço: se a Groq falhar, a obra é salva sem análise.
     let analiseIA: string | null = null
     if (groqConfigurada()) {
       try {
@@ -55,7 +52,6 @@ export async function POST(req: Request) {
       }
     }
 
-    // Salva no banco
     const obra = await prisma.obra.create({
       data: {
         nome,

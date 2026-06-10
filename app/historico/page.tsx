@@ -1,15 +1,27 @@
 import { prisma } from '@/lib/db'
 import Link from 'next/link'
 import { formatDateShort, formatCurrency, getStatusBg, getStatusLabel, getViabilidadeBg } from '@/lib/utils'
-import { History, HardHat, PlusCircle, Calendar, DollarSign, Layers, Pencil } from 'lucide-react'
+import { History, HardHat, PlusCircle, Calendar, DollarSign, Layers, Pencil, ChevronLeft, ChevronRight } from 'lucide-react'
 import { differenceInDays } from 'date-fns'
 import DeleteObraButton from '@/components/DeleteObraButton'
 import ConcluirObraButton from '@/components/ConcluirObraButton'
 
-export default async function HistoricoPage() {
+const PAGE_SIZE = 10
+
+export default async function HistoricoPage({
+  searchParams,
+}: {
+  searchParams?: { page?: string }
+}) {
+  const total = await prisma.obra.count()
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const page = Math.min(totalPages, Math.max(1, parseInt(searchParams?.page ?? '1') || 1))
+
   const obras = await prisma.obra.findMany({
     include: { pecas: true, previsoes: { orderBy: { dataInicio: 'asc' } } },
     orderBy: { createdAt: 'desc' },
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
   })
 
   return (
@@ -22,7 +34,10 @@ export default async function HistoricoPage() {
             </div>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Histórico de Obras</h1>
           </div>
-          <p className="text-slate-500 text-sm">{obras.length} obra(s) cadastrada(s)</p>
+          <p className="text-slate-500 text-sm">
+            {total} obra(s) cadastrada(s)
+            {totalPages > 1 ? ` · página ${page} de ${totalPages}` : ''}
+          </p>
         </div>
         <Link href="/nova-obra"
           className="animate-scale-in flex items-center gap-2 px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white font-semibold rounded-xl transition-all text-sm shadow-md shadow-orange-500/20 btn-press">
@@ -143,6 +158,68 @@ export default async function HistoricoPage() {
           })}
         </div>
       )}
+
+      {totalPages > 1 && (
+        <div className="animate-fade-up flex items-center justify-center gap-1.5 mt-8">
+          <PageLink page={page - 1} disabled={page <= 1} aria="Página anterior">
+            <ChevronLeft size={15} />
+          </PageLink>
+          {paginas(page, totalPages).map((p, i) =>
+            p === '…' ? (
+              <span key={`e${i}`} className="px-2 text-slate-400 text-sm">…</span>
+            ) : (
+              <PageLink key={p} page={p} ativo={p === page}>
+                {p}
+              </PageLink>
+            )
+          )}
+          <PageLink page={page + 1} disabled={page >= totalPages} aria="Próxima página">
+            <ChevronRight size={15} />
+          </PageLink>
+        </div>
+      )}
     </div>
+  )
+}
+
+// Janela de páginas: 1 … (atual-1, atual, atual+1) … última
+function paginas(atual: number, total: number): (number | '…')[] {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
+  const out: (number | '…')[] = [1]
+  if (atual > 3) out.push('…')
+  for (let p = Math.max(2, atual - 1); p <= Math.min(total - 1, atual + 1); p++) out.push(p)
+  if (atual < total - 2) out.push('…')
+  out.push(total)
+  return out
+}
+
+function PageLink({
+  page,
+  children,
+  ativo = false,
+  disabled = false,
+  aria,
+}: {
+  page: number
+  children: React.ReactNode
+  ativo?: boolean
+  disabled?: boolean
+  aria?: string
+}) {
+  const base = 'flex items-center justify-center min-w-[34px] h-[34px] px-2 rounded-lg text-sm font-medium transition-all'
+  if (disabled) {
+    return <span className={`${base} text-slate-300 dark:text-slate-700`}>{children}</span>
+  }
+  if (ativo) {
+    return <span className={`${base} bg-orange-500 text-white shadow-md shadow-orange-500/20`}>{children}</span>
+  }
+  return (
+    <Link
+      href={`/historico?page=${page}`}
+      aria-label={aria}
+      className={`${base} text-slate-600 dark:text-slate-400 bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-white/10 hover:border-orange-400 hover:text-orange-500 btn-press`}
+    >
+      {children}
+    </Link>
   )
 }

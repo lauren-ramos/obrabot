@@ -11,7 +11,6 @@ interface Props {
   compact?: boolean
 }
 
-// Data de hoje em yyyy-MM-dd (fuso local) para o input[type=date]
 function hojeInput(): string {
   const d = new Date()
   const off = d.getTimezoneOffset() * 60000
@@ -62,7 +61,6 @@ export default function ConcluirObraButton({ obraId, status, compact = false }: 
     )
   }
 
-  // Passo 2: informar a data de conclusão e confirmar.
   if (escolhendo) {
     return (
       <div className="flex items-center gap-1.5 flex-wrap">
@@ -94,7 +92,6 @@ export default function ConcluirObraButton({ obraId, status, compact = false }: 
     )
   }
 
-  // Passo 1: abrir o seletor de data.
   return (
     <button
       onClick={() => { setData(hojeInput()); setEscolhendo(true) }}

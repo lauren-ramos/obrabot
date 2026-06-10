@@ -20,7 +20,6 @@ interface Peca {
   quantidade: number
 }
 
-// Converte número aceitando pt-BR ("1.234,56") e en ("1234.56"). N/A → null.
 function numBR(v: unknown): number | null {
   if (v == null || v === '') return null
   if (typeof v === 'number') return isFinite(v) ? v : null
@@ -41,14 +40,13 @@ const norm = (s: unknown) =>
 
 interface ConteudoPlanilha {
   pecas: Peca[]
-  total: number // total de peças (= linhas, somando quantidades)
+  total: number
   nome: string
   textoParaIA: string
 }
 
-// Lê a planilha de forma DETERMINÍSTICA: cada linha é uma peça. Detecta as
-// colunas por nome (tolerante a prefixos tipo "Column1." e a acentos) e agrupa
-// linhas idênticas somando a quantidade — preservando a contagem total.
+// Cada linha da planilha é uma peça; linhas idênticas são agrupadas somando a
+// quantidade, preservando a contagem total.
 function parsePlanilha(buffer: Buffer, XLSX: typeof import('xlsx')): ConteudoPlanilha {
   const wb = XLSX.read(buffer, { type: 'buffer' })
   const grupos = new Map<string, Peca>()
@@ -83,7 +81,6 @@ function parsePlanilha(buffer: Buffer, XLSX: typeof import('xlsx')): ConteudoPla
       const volume = kVol ? numBR(r[kVol]) : null
       const qtd = kQtd ? Math.max(1, Math.round(numBR(r[kQtd]) ?? 1)) : 1
 
-      // Pula linhas sem conteúdo útil (linhas em branco / totais vazios)
       if (!tipo && !comprimento && !largura && volume == null) continue
 
       total += qtd
@@ -100,7 +97,6 @@ function parsePlanilha(buffer: Buffer, XLSX: typeof import('xlsx')): ConteudoPla
     }
   }
 
-  // Nome da obra = valor mais frequente da coluna de obra
   let nome = ''
   let max = 0
   for (const [o, c] of Object.entries(nomeContagem)) if (c > max) { max = c; nome = o }
@@ -230,8 +226,7 @@ export async function POST(req: Request) {
       )
     }
 
-    // Metadados (nome/datas/orçamento/categoria) + peças quando não há parse
-    // determinístico. Em planilhas, as peças vêm do parse e a IA é só metadados.
+    // Em planilha as peças vêm do parse; a IA extrai só os metadados.
     let metadados: Record<string, unknown> = {}
     const texto = conteudo.textoParaIA.slice(0, MAX_CHARS)
     if (texto.trim()) {
@@ -258,7 +253,6 @@ export async function POST(req: Request) {
         const status = (err as { status?: number })?.status
         const code = (err as { error?: { error?: { code?: string } } })?.error?.error?.code
         const rateLimited = status === 429 || code === 'rate_limit_exceeded'
-        // Em planilha, as peças já vieram do parse → segue sem metadados da IA.
         if (!temPecasDet) {
           console.error('[extrair IA]', err)
           if (rateLimited) {
@@ -273,7 +267,6 @@ export async function POST(req: Request) {
       }
     }
 
-    // Peças: parse determinístico (planilha) tem prioridade; senão, as da IA.
     let pecas: Peca[]
     if (temPecasDet) {
       pecas = conteudo.pecasDeterministicas!
@@ -304,7 +297,6 @@ export async function POST(req: Request) {
       orcamentoM3: num(metadados.orcamentoM3),
       orcamentoReais: num(metadados.orcamentoReais),
       pecas,
-      // Contagem do que foi enviado para análise (páginas do PDF / linhas da planilha)
       documento: { tipo: conteudo.tipo, total: conteudo.total, unidade: conteudo.unidade },
     })
   } catch (err) {

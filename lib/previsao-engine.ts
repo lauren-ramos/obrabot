@@ -1,32 +1,26 @@
 import { addDays, differenceInDays, isWeekend } from 'date-fns'
 import type { PecaFormData, EtapaKey, Viabilidade } from '@/types'
 
-// Taxas padrão (unidades por dia útil) baseadas em médias do setor de pré-moldados.
-// Usadas apenas como fallback quando a Plannix não tem amostra suficiente.
 const TAXAS_PADRAO: Record<EtapaKey, number> = {
-  projeto: 0,      // calculado por m³
-  corte: 50,       // peças/dia
-  armacao: 30,     // peças/dia
-  forma: 35,       // peças/dia
-  concretagem: 15, // m³/dia
-  acabamento: 40,  // peças/dia
-  expedicao: 60,   // peças/dia
-  montagem: 20,    // peças/dia
+  projeto: 0,
+  corte: 50,
+  armacao: 30,
+  forma: 35,
+  concretagem: 15,
+  acabamento: 40,
+  expedicao: 60,
+  montagem: 20,
 }
 
 const PROJETO_DIAS_BASE = 5
 const PROJETO_DIAS_POR_100M3 = 0.8
 
-// Amostra mínima de peças para confiar numa média da Plannix
 const MIN_AMOSTRA_PRODUTO = 8
 const MIN_AMOSTRA_GERAL = 20
-// Descarta diferenças de datas absurdas (erro de digitação / peça travada)
+const MIN_AMOSTRA_DIMENSAO = 3
+const MIN_AMOSTRA_OBRA = 3
 const MAX_DIAS_VALIDO = 400
 
-// Para cada etapa, o par de timestamps da Plannix cuja diferença representa
-// a duração real daquela etapa (data de início → data de início da próxima).
-// projeto: data_Projeto → data_CorteDobra é o intervalo entre o início do
-// projeto e o início da produção (a "semana" pedida, agora medida do histórico).
 const PLANNIX_CAMPOS: Record<EtapaKey, [string, string]> = {
   projeto: ['data_Projeto', 'data_CorteDobra'],
   corte: ['data_CorteDobra', 'data_Armacao'],
@@ -36,6 +30,17 @@ const PLANNIX_CAMPOS: Record<EtapaKey, [string, string]> = {
   acabamento: ['data_Acabamento', 'data_Expedicao'],
   expedicao: ['data_Expedicao', 'dataMontada'],
   montagem: ['data_programacao_montagem', 'dataMontada'],
+}
+
+const PLANNIX_DATA_ETAPA: Record<EtapaKey, string> = {
+  projeto: 'data_Projeto',
+  corte: 'data_CorteDobra',
+  armacao: 'data_Armacao',
+  forma: 'data_Forma',
+  concretagem: 'data_Concretagem',
+  acabamento: 'data_Acabamento',
+  expedicao: 'data_Expedicao',
+  montagem: 'dataMontada',
 }
 
 export interface EtapaForecast {
@@ -48,16 +53,19 @@ export interface EtapaForecast {
   observacoes?: string
 }
 
-// Médias de duração (em dias corridos) extraídas da Plannix.
 export interface PlannixAnalise {
-  // produto normalizado → etapa → média de dias corridos
+  temposPorDimensao: Record<string, Partial<Record<EtapaKey, number>>>
   temposPorProduto: Record<string, Partial<Record<EtapaKey, number>>>
-  // média geral por etapa (fallback quando o produto não tem amostra)
   temposGerais: Partial<Record<EtapaKey, number>>
+  vazaoPorEtapa: Partial<Record<EtapaKey, number>>
+  offsetPorEtapa: Partial<Record<EtapaKey, number>>
   totalPecasAnalisadas: number
 }
 
-// Avança N dias úteis ignorando fins de semana (usado no fallback por taxa)
+function chaveDimensao(comprimento: number, largura: number): string {
+  return `${comprimento.toFixed(2)}x${largura.toFixed(2)}`
+}
+
 function addWorkDays(date: Date, days: number): Date {
   let result = new Date(date)
   let added = 0
@@ -68,8 +76,6 @@ function addWorkDays(date: Date, days: number): Date {
   return result
 }
 
-// Normaliza o tipo de peça / produto para casar formulário ↔ Plannix
-// ("Contenção" → "CONTENCAO", "Viga Calha " → "VIGA CALHA")
 function normalizarProduto(s: string): string {
   return s
     .normalize('NFD')
@@ -78,7 +84,6 @@ function normalizarProduto(s: string): string {
     .trim()
 }
 
-// Converte "12/05/2025 13:24:00" → Date (ignora a hora). Retorna null se inválido.
 function parsePlannixDate(v: unknown): Date | null {
   if (typeof v !== 'string') return null
   const m = v.match(/(\d{2})\/(\d{2})\/(\d{4})/)
@@ -86,7 +91,6 @@ function parsePlannixDate(v: unknown): Date | null {
   return new Date(+m[3], +m[2] - 1, +m[1])
 }
 
-// Média aparada (descarta 10% das pontas) para reduzir o impacto de outliers
 function mediaAparada(valores: number[]): number {
   const ordenado = [...valores].sort((a, b) => a - b)
   const corte = Math.floor(ordenado.length * 0.1)
@@ -95,20 +99,32 @@ function mediaAparada(valores: number[]): number {
   return base.reduce((s, v) => s + v, 0) / base.length
 }
 
-// Lê o retorno da Plannix (array de peças) e calcula a média de dias de cada
-// etapa, por tipo de produto, a partir dos timestamps reais.
 export function analisarPlannix(plannixData: unknown): PlannixAnalise | null {
   if (!Array.isArray(plannixData) || plannixData.length === 0) return null
 
   const pecas = plannixData as Record<string, unknown>[]
   const etapas = Object.keys(PLANNIX_CAMPOS) as EtapaKey[]
 
-  // produto → etapa → lista de durações | e o agregado geral por etapa
+  const porDimensao: Record<string, Partial<Record<EtapaKey, number[]>>> = {}
   const porProduto: Record<string, Partial<Record<EtapaKey, number[]>>> = {}
   const geral: Partial<Record<EtapaKey, number[]>> = {}
+  const obrasAcc: Record<string, Partial<Record<EtapaKey, { min: number; max: number; n: number }>>> = {}
+
+  const numPlx = (v: unknown): number | null => {
+    if (typeof v === 'number') return isFinite(v) ? v : null
+    if (typeof v === 'string') {
+      const n = parseFloat(v.replace(',', '.'))
+      return isFinite(n) ? n : null
+    }
+    return null
+  }
 
   for (const peca of pecas) {
     const produto = normalizarProduto(String(peca.produto ?? peca.grupo ?? ''))
+    const comp = numPlx(peca.comprimento)
+    const larg = numPlx(peca.largura)
+    const dimKey = comp != null && larg != null ? chaveDimensao(comp, larg) : null
+
     for (const etapa of etapas) {
       const [campoIni, campoFim] = PLANNIX_CAMPOS[etapa]
       const ini = parsePlannixDate(peca[campoIni])
@@ -122,7 +138,73 @@ export function analisarPlannix(plannixData: unknown): PlannixAnalise | null {
         const p = (porProduto[produto] ??= {})
         ;(p[etapa] ??= []).push(dias)
       }
+      if (dimKey) {
+        const d = (porDimensao[dimKey] ??= {})
+        ;(d[etapa] ??= []).push(dias)
+      }
     }
+
+    const obra = normalizarProduto(String(peca.nomeObra ?? ''))
+    if (obra) {
+      const acc = (obrasAcc[obra] ??= {})
+      for (const etapa of etapas) {
+        const d = parsePlannixDate(peca[PLANNIX_DATA_ETAPA[etapa]])
+        if (!d) continue
+        const t = d.getTime()
+        const cur = acc[etapa]
+        if (cur) {
+          cur.min = Math.min(cur.min, t)
+          cur.max = Math.max(cur.max, t)
+          cur.n++
+        } else {
+          acc[etapa] = { min: t, max: t, n: 1 }
+        }
+      }
+    }
+  }
+
+  // Vazão/offset por etapa a partir de todas as peças já finalizadas (inclui
+  // obras em andamento), ponderado pela quantidade de peças de cada obra.
+  const rateAcc: Partial<Record<EtapaKey, { soma: number; peso: number }>> = {}
+  const offsetAcc: Partial<Record<EtapaKey, { soma: number; peso: number }>> = {}
+  for (const etapaMap of Object.values(obrasAcc)) {
+    let obraStart = Infinity
+    for (const etapa of etapas) {
+      const a = etapaMap[etapa]
+      if (a && a.n >= MIN_AMOSTRA_OBRA) obraStart = Math.min(obraStart, a.min)
+    }
+    if (!isFinite(obraStart)) continue
+    for (const etapa of etapas) {
+      const a = etapaMap[etapa]
+      if (!a || a.n < MIN_AMOSTRA_OBRA) continue
+      const spanDias = Math.max(1, (a.max - a.min) / 86_400_000)
+      const rate = a.n / spanDias
+      const offset = (a.min - obraStart) / 86_400_000
+      const r = (rateAcc[etapa] ??= { soma: 0, peso: 0 })
+      r.soma += rate * a.n
+      r.peso += a.n
+      const o = (offsetAcc[etapa] ??= { soma: 0, peso: 0 })
+      o.soma += offset * a.n
+      o.peso += a.n
+    }
+  }
+  const vazaoPorEtapa: Partial<Record<EtapaKey, number>> = {}
+  const offsetPorEtapa: Partial<Record<EtapaKey, number>> = {}
+  for (const etapa of etapas) {
+    const r = rateAcc[etapa]
+    const o = offsetAcc[etapa]
+    if (r && r.peso > 0) vazaoPorEtapa[etapa] = r.soma / r.peso
+    if (o && o.peso > 0) offsetPorEtapa[etapa] = o.soma / o.peso
+  }
+
+  const temposPorDimensao: Record<string, Partial<Record<EtapaKey, number>>> = {}
+  for (const [dim, etapaMap] of Object.entries(porDimensao)) {
+    const out: Partial<Record<EtapaKey, number>> = {}
+    for (const etapa of etapas) {
+      const vals = etapaMap[etapa]
+      if (vals && vals.length >= MIN_AMOSTRA_DIMENSAO) out[etapa] = mediaAparada(vals)
+    }
+    if (Object.keys(out).length > 0) temposPorDimensao[dim] = out
   }
 
   const temposGerais: Partial<Record<EtapaKey, number>> = {}
@@ -146,15 +228,15 @@ export function analisarPlannix(plannixData: unknown): PlannixAnalise | null {
   }
 
   return {
+    temposPorDimensao,
     temposPorProduto,
     temposGerais,
+    vazaoPorEtapa,
+    offsetPorEtapa,
     totalPecasAnalisadas: pecas.length,
   }
 }
 
-// Duração (dias corridos) de uma etapa para o mix de peças da obra:
-// média das durações por produto da Plannix, ponderada pela quantidade.
-// Retorna null se não houver dado da Plannix para a etapa.
 function diasPlannixEtapa(
   etapa: EtapaKey,
   pecas: PecaFormData[],
@@ -163,8 +245,11 @@ function diasPlannixEtapa(
   let somaPeso = 0
   let somaDias = 0
   for (const p of pecas) {
-    const key = normalizarProduto(p.tipo)
-    const dias = plx.temposPorProduto[key]?.[etapa] ?? plx.temposGerais[etapa]
+    const dimKey = chaveDimensao(p.comprimento, p.largura)
+    const dias =
+      plx.temposPorDimensao[dimKey]?.[etapa] ??
+      plx.temposPorProduto[normalizarProduto(p.tipo)]?.[etapa] ??
+      plx.temposGerais[etapa]
     if (dias == null) continue
     somaPeso += p.quantidade
     somaDias += dias * p.quantidade
@@ -179,7 +264,6 @@ interface EtapaDef {
   unidade: 'pecas' | 'm3'
 }
 
-// Etapas em ordem topológica (uma dependência sempre aparece antes de quem depende dela)
 const ORDEM_ETAPAS: EtapaDef[] = [
   { key: 'projeto', label: 'Projeto', unidade: 'm3' },
   { key: 'corte', label: 'Corte', unidade: 'pecas' },
@@ -191,25 +275,37 @@ const ORDEM_ETAPAS: EtapaDef[] = [
   { key: 'montagem', label: 'Montagem', unidade: 'pecas' },
 ]
 
-// PRODUÇÃO (Finish-to-Finish): as etapas começam juntas, no início da obra
-// (produção liberada durante o projeto), rodam em paralelo, mas NENHUMA pode
-// terminar antes da etapa de produção anterior — corte → armação → forma e,
-// depois da concretagem, o acabamento. O mapa diz "qual etapa eu não posso
-// terminar antes". O acabamento roda em paralelo (não em série) para o
-// cronograma bater com o histórico real de fabricação.
+// Finish-to-Finish: roda em paralelo, mas não termina antes da etapa indicada.
 const FF_ANTERIOR: Partial<Record<EtapaKey, EtapaKey>> = {
   armacao: 'corte',
   forma: 'armacao',
   acabamento: 'concretagem',
 }
 
-// PÓS-PRODUÇÃO (Finish-to-Start): só COMEÇAM depois que a etapa anterior termina.
-// Concretagem é física: só dá para concretar depois que a fôrma está pronta —
-// logo começa quando a forma termina. Expedição e montagem vêm na sequência.
+// Finish-to-Start: só começa quando a etapa indicada termina.
 const FS_ANTERIOR: Partial<Record<EtapaKey, EtapaKey>> = {
   concretagem: 'forma',
   expedicao: 'acabamento',
-  montagem: 'expedicao',
+  montagem: 'acabamento',
+}
+
+// Expedição e montagem começam juntas; a montagem não pode terminar antes da
+// expedição (a peça precisa ser expedida antes de montada).
+function alinharExpedicaoMontagem(forecasts: EtapaForecast[]) {
+  const exp = forecasts.find((f) => f.etapa === 'expedicao')
+  const mon = forecasts.find((f) => f.etapa === 'montagem')
+  if (!exp || !mon) return
+  const ini = exp.dataInicio < mon.dataInicio ? exp.dataInicio : mon.dataInicio
+  for (const f of [exp, mon]) {
+    f.dataInicio = new Date(ini)
+    f.diasEstimados = Math.max(1, differenceInDays(f.dataFim, f.dataInicio))
+    f.observacoes = `${f.observacoes ?? ''} · inicia junto com ${f === exp ? 'a montagem' : 'a expedição'}`.replace(/^ · /, '')
+  }
+  if (mon.dataFim < exp.dataFim) {
+    mon.dataFim = new Date(exp.dataFim)
+    mon.diasEstimados = Math.max(1, differenceInDays(mon.dataFim, mon.dataInicio))
+    mon.observacoes += ' · não termina antes da expedição'
+  }
 }
 
 export function calcularPrevisao(
@@ -228,18 +324,41 @@ export function calcularPrevisao(
   }
 
   const totalPecas = pecas.reduce((s, p) => s + p.quantidade, 0)
-  // Volume total a partir do volume teórico por peça (×quantidade). Quando há
-  // esse dado, ele dirige as etapas em m³ (projeto/concretagem) no lugar do
-  // orçamento global; senão, cai de volta no orçamento em m³ da obra.
   const volumePecas = pecas.reduce((s, p) => s + (p.volume ?? 0) * p.quantidade, 0)
   const volumeM3 = volumePecas > 0 ? volumePecas : orcamentoM3
   const forecasts: EtapaForecast[] = []
-  const inicio = new Date(dataInicio) // início do projeto = início da obra
-  // Fim de cada etapa já calculada, para resolver as dependências
+  const inicio = new Date(dataInicio)
   const fimPorEtapa: Partial<Record<EtapaKey, Date>> = {}
 
+  // Modelo preferido: vazão histórica do Plannix (peças/dia por etapa, com
+  // offset de início), escalada pela quantidade de peças da obra nova.
+  const temVazao =
+    !!plx && ORDEM_ETAPAS.every((d) => (plx.vazaoPorEtapa[d.key] ?? 0) > 0)
+  if (temVazao) {
+    for (const def of ORDEM_ETAPAS) {
+      const vazao = plx!.vazaoPorEtapa[def.key]!
+      const offset = Math.round(plx!.offsetPorEtapa[def.key] ?? 0)
+      const diasCorridos = Math.max(1, Math.ceil(totalPecas / vazao))
+      const ini = addDays(inicio, offset)
+      const fim = addDays(ini, diasCorridos)
+      fimPorEtapa[def.key] = fim
+      forecasts.push({
+        etapa: def.key,
+        etapaLabel: def.label,
+        dataInicio: ini,
+        dataFim: fim,
+        diasEstimados: Math.max(1, differenceInDays(fim, ini)),
+        taxaUtilizada: vazao,
+        observacoes:
+          `Vazão histórica Plannix: ${vazao.toFixed(1)} peças/dia · ` +
+          `${totalPecas} peças ÷ ${vazao.toFixed(1)} = ${diasCorridos}d corridos · início +${offset}d`,
+      })
+    }
+    alinharExpedicaoMontagem(forecasts)
+    return forecasts
+  }
+
   for (const def of ORDEM_ETAPAS) {
-    // 1) Termo por VOLUME (dias úteis): faz o prazo escalar com a quantidade da obra
     let diasVolume: number
     let taxaUtilizada = 0
     let descVolume: string
@@ -259,18 +378,12 @@ export function calcularPrevisao(
       descVolume = `${quantidade.toFixed(0)} ${unid} ÷ ${taxa} ${unidDia} = ${Math.ceil(diasVolume)}d`
     }
 
-    // 2) Termo por LEAD-TIME real da Plannix (média por tipo de produto).
-    // Vem em dias corridos → converte p/ dias úteis (×5/7) e serve de PISO:
-    // mesmo uma obra pequena não fica abaixo do tempo de processo histórico.
+    // O lead do Plannix inclui tempo de fila entre etapas — usado só como
+    // referência na observação, nunca como piso da duração (inflaria a previsão).
     const leadCorridos = plx ? diasPlannixEtapa(def.key, pecas, plx) : null
-    const leadUteis = leadCorridos != null ? (leadCorridos * 5) / 7 : null
 
-    // Duração final = maior entre volume e lead-time histórico
-    const diasFloat = leadUteis != null ? Math.max(diasVolume, leadUteis) : diasVolume
-    const dias = Math.max(1, Math.ceil(diasFloat))
+    const dias = Math.max(1, Math.ceil(diasVolume))
 
-    // Início: produção começa no início da obra (paralelo). Pós-produção
-    // (expedição/montagem) só começa quando a etapa anterior termina.
     let dataInicioEtapa = inicio
     let iniciadaAposFS = false
     const fsAnt = FS_ANTERIOR[def.key]
@@ -282,8 +395,6 @@ export function calcularPrevisao(
       }
     }
 
-    // Fim natural = início + duração. Mas na produção (Finish-to-Finish) a etapa
-    // não pode terminar antes da anterior → empurra o fim para frente se preciso.
     let dataFim = addWorkDays(dataInicioEtapa, dias)
     let esticadaPorFF = false
     const ffAnt = FF_ANTERIOR[def.key]
@@ -296,10 +407,10 @@ export function calcularPrevisao(
     }
     fimPorEtapa[def.key] = dataFim
 
-    let observacoes =
-      leadUteis != null
-        ? `Plannix ${leadCorridos!.toFixed(0)}d corridos (${Math.round(leadUteis)}d úteis) vs volume ${Math.ceil(diasVolume)}d → ${dias}d`
-        : descVolume
+    let observacoes = descVolume
+    if (leadCorridos != null) {
+      observacoes += ` · ref. Plannix: ${leadCorridos.toFixed(0)}d corridos (inclui fila)`
+    }
     if (iniciadaAposFS) {
       observacoes += ` · inicia após o fim da etapa anterior (${fsAnt})`
     }
@@ -318,6 +429,7 @@ export function calcularPrevisao(
     })
   }
 
+  alinharExpedicaoMontagem(forecasts)
   return forecasts
 }
 
@@ -346,8 +458,6 @@ export function calcularTaxasDeAPI(
   const taxas: Partial<Record<EtapaKey, number>> = {}
 
   try {
-    // Programação de fábrica → taxas de produção.
-    // O endpoint retorna { total, pecas: [...] }; aceita também array direto.
     const prog = programacaoData as Record<string, unknown> | null
     const itens = Array.isArray(programacaoData)
       ? (programacaoData as Record<string, unknown>[])
@@ -356,7 +466,6 @@ export function calcularTaxasDeAPI(
       : null
 
     if (itens) {
-      // Conta peças por setor/dia para estimar throughput (peças/dia)
       const setorDia: Record<string, Record<string, number>> = {}
       for (const item of itens) {
         const setor = String(item.setor ?? item.etapa ?? '').toLowerCase()
@@ -375,7 +484,6 @@ export function calcularTaxasDeAPI(
       }
     }
 
-    // Montagem RDOs → taxa de montagem (peças montadas por dia)
     if (Array.isArray(montagemData)) {
       const rdos = montagemData as Record<string, unknown>[]
       const pecasPorDia: number[] = []
@@ -395,7 +503,7 @@ export function calcularTaxasDeAPI(
       }
     }
   } catch {
-    // Se falhar, usa defaults
+    // mantém defaults
   }
 
   return taxas

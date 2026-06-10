@@ -1,21 +1,26 @@
 'use client'
 
-import { Fragment } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { formatDate, formatDateShort, formatCurrency, formatM3 } from '@/lib/utils'
+import { CENARIOS, aplicarCenario, type Cenario } from '@/lib/cenarios'
 import { ViabilidadeBadge } from '@/components/StatusBadge'
 import EtapaCard    from '@/components/EtapaCard'
 import ExportButtons from '@/components/ExportButtons'
 import AnaliseIA    from '@/components/AnaliseIA'
 import type { PrevisaoResult } from '@/types'
 import {
-  Calendar, Layers, DollarSign, Clock,
-  TrendingUp, TrendingDown, AlertTriangle, CheckCircle2,
+  Calendar, Layers, DollarSign, Clock, ChevronLeft, ChevronRight,
+  TrendingUp, TrendingDown, AlertTriangle, CheckCircle2, Zap, Scale, Shield,
 } from 'lucide-react'
+
+const CENARIO_UI: Record<Cenario, { icon: typeof Zap; cor: string; ring: string }> = {
+  otimista:    { icon: Zap,    cor: 'text-green-600 dark:text-green-400',  ring: 'ring-green-500/60 border-green-400 dark:border-green-500/50' },
+  realista:    { icon: Scale,  cor: 'text-orange-600 dark:text-orange-400', ring: 'ring-orange-500/60 border-orange-400 dark:border-orange-500/50' },
+  conservador: { icon: Shield, cor: 'text-blue-600 dark:text-blue-400',   ring: 'ring-blue-500/60 border-blue-400 dark:border-blue-500/50' },
+}
 
 const SEM_SECAO = '__sem_secao__'
 
-// Agrupa as peças por seção, preservando a ordem de aparição.
-// Peças sem seção ficam num grupo final sem cabeçalho.
 function agruparPorSecao(pecas: PrevisaoResult['obra']['pecas']) {
   const ordem: string[] = []
   const mapa = new Map<string, typeof pecas>()
@@ -24,16 +29,24 @@ function agruparPorSecao(pecas: PrevisaoResult['obra']['pecas']) {
     if (!mapa.has(chave)) { mapa.set(chave, []); ordem.push(chave) }
     mapa.get(chave)!.push(p)
   }
-  // Garante que "sem seção" venha por último
   ordem.sort((a, b) => (a === SEM_SECAO ? 1 : b === SEM_SECAO ? -1 : 0))
   return ordem.map(secao => ({ secao, pecas: mapa.get(secao)! }))
 }
 
 export default function PrevisaoView({ resultado }: { resultado: PrevisaoResult }) {
-  const {
-    obra, previsoes, viabilidade, percentualRisco,
-    totalPecas, totalM3, diasRestantes, diasEstimados,
-  } = resultado
+  const [cenario, setCenario] = useState<Cenario>('realista')
+
+  const cenarios = useMemo(
+    () => CENARIOS.map((c) => ({ ...c, res: aplicarCenario(resultado, c.key) })),
+    [resultado]
+  )
+  const idx = CENARIOS.findIndex((c) => c.key === cenario)
+  const res = cenarios[idx].res
+  const anterior = () => setCenario(CENARIOS[(idx + CENARIOS.length - 1) % CENARIOS.length].key)
+  const proximo  = () => setCenario(CENARIOS[(idx + 1) % CENARIOS.length].key)
+
+  const { obra, totalPecas, totalM3 } = resultado
+  const { previsoes, viabilidade, percentualRisco, diasRestantes, diasEstimados } = res
   const semPrazo = viabilidade == null || diasRestantes == null
   const diasDiff = diasRestantes != null ? Math.abs(diasRestantes) : 0
   const atrasado = diasRestantes != null && diasRestantes < 0
@@ -90,14 +103,51 @@ export default function PrevisaoView({ resultado }: { resultado: PrevisaoResult 
           <div className="mt-4 flex items-center gap-3 p-3.5 rounded-xl border bg-slate-50 dark:bg-white/5 border-slate-200 dark:border-white/10 animate-fade-up delay-100">
             <Calendar size={20} className="text-slate-400 flex-shrink-0" />
             <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-              Sem prazo final definido — exibindo apenas a previsão final estimada ({formatDateShort(resultado.dataFimEstimada)}).
+              Sem prazo final definido — exibindo apenas a previsão final estimada ({formatDateShort(res.dataFimEstimada)}).
             </p>
           </div>
         )}
 
         <div className="mt-4 pt-4 border-t border-slate-100 dark:border-white/5 animate-fade-up delay-150">
-          <ExportButtons resultado={resultado} />
+          <ExportButtons resultado={res} cenario={CENARIOS[idx].label} />
         </div>
+      </div>
+
+      {/* ── Cenários (otimista / realista / conservador) ───────────── */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {cenarios.map((c, i) => {
+          const ui = CENARIO_UI[c.key]
+          const Icon = ui.icon
+          const ativo = c.key === cenario
+          return (
+            <button
+              key={c.key}
+              onClick={() => setCenario(c.key)}
+              className={`animate-fade-up text-left card-hover bg-white dark:bg-[#1E293B] border rounded-xl p-4 transition-all btn-press ${
+                ativo
+                  ? `ring-2 ${ui.ring}`
+                  : 'border-slate-200 dark:border-white/5 hover:border-slate-300 dark:hover:border-white/15'
+              }`}
+              style={{ animationDelay: `${i * 75}ms` }}
+            >
+              <div className="flex items-center gap-2 mb-2">
+                <Icon size={16} className={ui.cor} />
+                <p className={`text-xs font-semibold uppercase tracking-wider ${ui.cor}`}>{c.label}</p>
+                {ativo && (
+                  <span className="ml-auto text-[10px] font-semibold text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
+                    selecionado
+                  </span>
+                )}
+              </div>
+              <p className="text-xl font-bold text-slate-900 dark:text-white leading-tight">
+                {formatDateShort(c.res.dataFimEstimada)}
+              </p>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {c.res.diasEstimados} dias · {c.descricao}
+              </p>
+            </button>
+          )
+        })}
       </div>
 
       {/* ── Stats ──────────────────────────────────────────────────── */}
@@ -106,7 +156,7 @@ export default function PrevisaoView({ resultado }: { resultado: PrevisaoResult 
           {
             icon: <Calendar size={18} className="text-orange-500" />,
             label: 'Previsão Final',
-            value: formatDateShort(resultado.dataFimEstimada),
+            value: formatDateShort(res.dataFimEstimada),
             sub: semPrazo ? 'sem prazo p/ comparar' : atrasado ? `+${diasDiff}d do prazo` : `-${diasDiff}d do prazo`,
             subColor: semPrazo ? undefined : atrasado ? 'text-red-500' : 'text-green-600 dark:text-green-400',
             delay: 0,
@@ -152,14 +202,34 @@ export default function PrevisaoView({ resultado }: { resultado: PrevisaoResult 
 
       {/* ── Cronograma ─────────────────────────────────────────────── */}
       <div className="animate-fade-up delay-200 bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-white/5 rounded-2xl p-6">
-        <div className="flex items-center gap-2 mb-6">
+        <div className="flex items-center gap-2 mb-6 flex-wrap">
           <TrendingUp size={18} className="text-orange-500" />
           <h3 className="text-slate-900 dark:text-white font-semibold">Cronograma por Etapa</h3>
-          <span className="ml-auto text-xs text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
-            {previsoes.length} etapas
-          </span>
+          {/* Navegação entre cenários */}
+          <div className="ml-auto flex items-center gap-1.5">
+            <button
+              onClick={anterior}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-all btn-press"
+              title="Cenário anterior"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <span className={`text-xs font-semibold min-w-[88px] text-center ${CENARIO_UI[cenario].cor}`}>
+              {CENARIOS[idx].label}
+            </span>
+            <button
+              onClick={proximo}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-all btn-press"
+              title="Próximo cenário"
+            >
+              <ChevronRight size={16} />
+            </button>
+            <span className="text-xs text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
+              {previsoes.length} etapas
+            </span>
+          </div>
         </div>
-        <div>
+        <div key={cenario} className="animate-fade-up">
           {previsoes.map((etapa, i) => (
             <EtapaCard key={etapa.id} etapa={etapa} index={i} total={previsoes.length} />
           ))}

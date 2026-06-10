@@ -6,18 +6,18 @@ import { differenceInDays } from 'date-fns'
 import Image from 'next/image'
 
 async function getStats() {
-  const obras = await prisma.obra.findMany({
-    include: { previsoes: { orderBy: { dataInicio: 'asc' } } },
-    orderBy: { createdAt: 'desc' },
-    take: 10,
-  })
-  return {
-    obras,
-    total:        obras.length,
-    emAndamento:  obras.filter(o => o.status === 'em_andamento').length,
-    atrasadas:    obras.filter(o => o.status === 'atrasada').length,
-    concluidas:   obras.filter(o => o.status === 'concluida').length,
-  }
+  const [obras, total, emAndamento, atrasadas, concluidas] = await Promise.all([
+    prisma.obra.findMany({
+      include: { previsoes: { orderBy: { dataInicio: 'asc' } } },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+    }),
+    prisma.obra.count(),
+    prisma.obra.count({ where: { status: 'em_andamento' } }),
+    prisma.obra.count({ where: { status: 'atrasada' } }),
+    prisma.obra.count({ where: { status: 'concluida' } }),
+  ])
+  return { obras, total, emAndamento, atrasadas, concluidas }
 }
 
 export default async function Dashboard() {

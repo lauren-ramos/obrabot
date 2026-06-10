@@ -5,30 +5,36 @@ import { FileDown, FileSpreadsheet, Loader2 } from 'lucide-react'
 import { formatDateShort, formatCurrency, formatM3, getViabilidadeLabel } from '@/lib/utils'
 import type { PrevisaoResult } from '@/types'
 
-// A fonte padrão do jsPDF (Helvetica/WinAnsi) não tem alguns símbolos Unicode
-// usados nas observações (ex.: a seta "→"), que viram "!" e ainda bagunçam a
-// medição de largura do autoTable. Troca por equivalentes ASCII antes de imprimir.
+// A fonte padrão do jsPDF não tem "→"/"≤"/"≥" — viram "!" e quebram a medição
+// de largura do autoTable.
 const pdfText = (s: unknown): string =>
   String(s ?? '')
     .replace(/[→⟶]/g, '->')
     .replace(/[≤]/g, '<=')
     .replace(/[≥]/g, '>=')
 
-export default function ExportButtons({ resultado }: { resultado: PrevisaoResult }) {
+export default function ExportButtons({
+  resultado,
+  cenario = 'Realista',
+}: {
+  resultado: PrevisaoResult
+  /** Cenário do relatório (Otimista / Realista / Conservador) */
+  cenario?: string
+}) {
   const [loadingPdf,  setLoadingPdf]  = useState(false)
   const [loadingXlsx, setLoadingXlsx] = useState(false)
+  const sufixo = cenario.toLowerCase()
 
   const handleExportPDF = async () => {
     setLoadingPdf(true)
     try {
       const { default: jsPDF } = await import('jspdf')
-      // jspdf-autotable é um plugin: importar como side-effect patcha jsPDF.prototype
+      // import side-effect: patcha jsPDF.prototype
       await import('jspdf-autotable')
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const autoTable = (doc as any).autoTable.bind(doc)
 
-      // Cabeçalho
       doc.setFillColor(15, 23, 42)
       doc.rect(0, 0, 210, 40, 'F')
       doc.setTextColor(249, 115, 22)
@@ -38,10 +44,9 @@ export default function ExportButtons({ resultado }: { resultado: PrevisaoResult
       doc.setFontSize(10)
       doc.setTextColor(148, 163, 184)
       doc.setFont('helvetica', 'normal')
-      doc.text('Previsão de Encerramento de Obra', 14, 27)
+      doc.text(`Previsão de Encerramento de Obra · Cenário ${cenario}`, 14, 27)
       doc.text(`Gerado em ${formatDateShort(new Date().toISOString())}`, 14, 34)
 
-      // Dados da obra
       doc.setTextColor(15, 23, 42)
       doc.setFontSize(14)
       doc.setFont('helvetica', 'bold')
@@ -56,7 +61,6 @@ export default function ExportButtons({ resultado }: { resultado: PrevisaoResult
       doc.text(`Total de Peças: ${resultado.totalPecas}`, 80, 67)
       doc.text(`Viabilidade: ${resultado.viabilidade ? getViabilidadeLabel(resultado.viabilidade) : '—'}`, 150, 67)
 
-      // Tabela etapas
       autoTable({
         startY: 76,
         head: [['Etapa', 'Início', 'Fim', 'Dias', 'Taxa (un/dia)', 'Observação']],
@@ -74,16 +78,15 @@ export default function ExportButtons({ resultado }: { resultado: PrevisaoResult
         columnStyles:        { 3: { halign: 'center' }, 4: { halign: 'center' } },
       })
 
-      // Tabela peças
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const finalY = (doc as any).lastAutoTable.finalY + 10
+      // Peças sempre em página própria; a primeira fica só com o cronograma.
+      doc.addPage()
       doc.setFontSize(12)
       doc.setFont('helvetica', 'bold')
       doc.setTextColor(15, 23, 42)
-      doc.text('Peças da Obra', 14, finalY)
+      doc.text('Peças da Obra', 14, 20)
 
       autoTable({
-        startY: finalY + 4,
+        startY: 26,
         head: [['Seção', 'Tipo', 'Comprimento (m)', 'Largura (m)', 'Volume (m³)', 'Quantidade']],
         body: resultado.obra.pecas.map(p => [
           p.secao ?? '-', p.tipo, p.comprimento.toFixed(2), p.largura.toFixed(2),
@@ -93,7 +96,6 @@ export default function ExportButtons({ resultado }: { resultado: PrevisaoResult
         styles:     { fontSize: 9, cellPadding: 3 },
       })
 
-      // Rodapé
       const pages = doc.getNumberOfPages()
       for (let i = 1; i <= pages; i++) {
         doc.setPage(i)
@@ -102,7 +104,7 @@ export default function ExportButtons({ resultado }: { resultado: PrevisaoResult
         doc.text(`PreviObra IA · Página ${i}/${pages}`, 14, 290)
       }
 
-      doc.save(`previobra-${resultado.obra.nome.replace(/\s+/g, '-')}.pdf`)
+      doc.save(`previobra-${resultado.obra.nome.replace(/\s+/g, '-')}-${sufixo}.pdf`)
     } catch (err) {
       console.error('PDF error:', err)
       alert('Erro ao gerar PDF. Verifique o console para detalhes.')
@@ -119,6 +121,7 @@ export default function ExportButtons({ resultado }: { resultado: PrevisaoResult
 
       const wsResumo = XLSX.utils.aoa_to_sheet([
         ['PREVIOBRA IA - Previsão de Encerramento de Obra'], [],
+        ['Cenário',         cenario],
         ['Obra',            resultado.obra.nome],
         ['Data de Início',  formatDateShort(resultado.obra.dataInicio)],
         ['Prazo Previsto',  resultado.obra.dataFimPrevista ? formatDateShort(resultado.obra.dataFimPrevista) : '—'],
@@ -149,7 +152,7 @@ export default function ExportButtons({ resultado }: { resultado: PrevisaoResult
       wsPecas['!cols'] = [{ wch: 18 }, { wch: 20 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 12 }]
       XLSX.utils.book_append_sheet(wb, wsPecas, 'Peças')
 
-      XLSX.writeFile(wb, `previobra-${resultado.obra.nome.replace(/\s+/g, '-')}.xlsx`)
+      XLSX.writeFile(wb, `previobra-${resultado.obra.nome.replace(/\s+/g, '-')}-${sufixo}.xlsx`)
     } catch (err) {
       console.error('XLSX error:', err)
       alert('Erro ao gerar Excel.')

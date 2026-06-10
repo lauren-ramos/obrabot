@@ -32,16 +32,13 @@ export default function NovaObraForm() {
     orcamentoM3: 0, orcamentoReais: 0, pecas: [{ ...PECA0 }],
   })
 
-  // Importação por IA (Excel/CSV/PDF)
   const [importando, setImportando] = useState(false)
   const [importMsg,  setImportMsg]  = useState('')
   const [importErro, setImportErro] = useState('')
   const importRef = useRef<HTMLInputElement>(null)
-  // Arquivo importado pela IA: guardado para anexar à obra após a criação.
   const [importFile,      setImportFile]      = useState<File | null>(null)
   const [importCategoria, setImportCategoria] = useState('outro')
 
-  // Linhas cujo tipo está em modo "escrita livre" (opção Outro)
   const [customTipo, setCustomTipo] = useState<Set<number>>(new Set())
   const setCustom = (i: number, on: boolean) =>
     setCustomTipo(prev => { const s = new Set(prev); on ? s.add(i) : s.delete(i); return s })
@@ -50,7 +47,6 @@ export default function NovaObraForm() {
   const addPeca   = () => setForm(x => ({ ...x, pecas: [...x.pecas, { ...PECA0 }] }))
   const delPeca   = (i: number) => {
     setForm(x => ({ ...x, pecas: x.pecas.filter((_, j) => j !== i) }))
-    // Reindexa o conjunto de linhas custom após remover a linha i
     setCustomTipo(prev => {
       const s = new Set<number>()
       prev.forEach(idx => { if (idx < i) s.add(idx); else if (idx > i) s.add(idx - 1) })
@@ -78,14 +74,11 @@ export default function NovaObraForm() {
         comprimento: p.comprimento ?? 0, largura: p.largura ?? 0,
         volume: p.volume ?? 0, quantidade: p.quantidade ?? 1,
       }))
-      // Tipos fora da lista entram em modo escrita livre
       const novoCustom = new Set<number>()
       pecas.forEach((p, i) => { if (p.tipo && !TIPOS.includes(p.tipo)) novoCustom.add(i) })
       setCustomTipo(novoCustom)
 
-      // Orçamento só é preenchido automaticamente quando o documento é um
-      // contrato (onde o valor está explícito); em listas de peças, fica em
-      // branco para o usuário informar.
+      // Orçamento só entra automaticamente se o documento for contrato.
       const ehContrato = data.categoria === 'contrato'
       setForm((x) => ({
         ...x,
@@ -97,7 +90,6 @@ export default function NovaObraForm() {
         pecas:           pecas.length ? pecas : x.pecas,
       }))
 
-      // Guarda o arquivo para anexá-lo à obra automaticamente após a criação.
       setImportFile(file)
       setImportCategoria(data.categoria || 'outro')
 
@@ -118,9 +110,14 @@ export default function NovaObraForm() {
     }
   }
 
-  // Prazo final (dataFimPrevista) é opcional
   const ok1 = form.nome && form.dataInicio && form.orcamentoM3 > 0
-  const ok2 = form.pecas.every(p => p.tipo && p.comprimento > 0 && p.largura > 0 && p.quantidade > 0)
+  const pecaInvalida = (p: PecaFormData) =>
+    !p.tipo || p.comprimento <= 0 || p.largura <= 0 || p.quantidade <= 0
+  const invalidas = form.pecas.reduce<number[]>((acc, p, i) => {
+    if (pecaInvalida(p)) acc.push(i)
+    return acc
+  }, [])
+  const ok2 = invalidas.length === 0
 
   async function submit() {
     setErro(''); setLoading(true)
@@ -131,8 +128,7 @@ export default function NovaObraForm() {
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Erro ao calcular')
 
-      // Anexa o arquivo importado pela IA à obra recém-criada (melhor-esforço:
-      // não bloqueia a previsão se o upload falhar).
+      // Anexo é melhor-esforço: falha não bloqueia a previsão.
       const obraId = data?.obra?.id
       if (importFile && obraId) {
         try {
@@ -299,7 +295,11 @@ export default function NovaObraForm() {
             {form.pecas.map((peca, i) => (
               <div
                 key={i}
-                className="animate-fade-up relative bg-slate-50 dark:bg-[#0F172A] border border-slate-200 dark:border-white/5 rounded-xl p-4 hover:border-slate-300 dark:hover:border-white/10 transition-all"
+                className={`animate-fade-up relative bg-slate-50 dark:bg-[#0F172A] border rounded-xl p-4 transition-all ${
+                  pecaInvalida(peca)
+                    ? 'border-red-300 dark:border-red-500/40'
+                    : 'border-slate-200 dark:border-white/5 hover:border-slate-300 dark:hover:border-white/10'
+                }`}
                 style={{ animationDelay: `${i * 60}ms` }}
               >
                 {/* Número da peça + botão delete */}
@@ -424,6 +424,15 @@ export default function NovaObraForm() {
           >
             <PlusCircle size={16} /> Adicionar outra peça
           </button>
+
+          {!ok2 && (
+            <p className="animate-scale-in text-amber-700 dark:text-amber-300 text-sm bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 rounded-xl px-4 py-3">
+              {invalidas.length} peça{invalidas.length !== 1 ? 's' : ''} com campos obrigatórios
+              incompletos (tipo, comprimento, largura ou quantidade):{' '}
+              {invalidas.slice(0, 10).map(i => `#${i + 1}`).join(', ')}
+              {invalidas.length > 10 ? '…' : ''}. Corrija ou remova para gerar a previsão.
+            </p>
+          )}
 
           {erro && (
             <p className="animate-scale-in text-red-600 dark:text-red-400 text-sm bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-xl px-4 py-3">

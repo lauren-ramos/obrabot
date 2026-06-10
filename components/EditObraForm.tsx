@@ -27,16 +27,13 @@ export default function EditObraForm({ obraId, initial }: Props) {
   const [saved,   setSaved]   = useState(false)
   const [erro,    setErro]    = useState('')
 
-  // Importação por IA (Excel/CSV/PDF)
   const [importando, setImportando] = useState(false)
   const [importMsg,  setImportMsg]  = useState('')
   const [importErro, setImportErro] = useState('')
   const importRef = useRef<HTMLInputElement>(null)
-  // Arquivo importado pela IA: anexado à obra ao salvar.
   const [importFile,      setImportFile]      = useState<File | null>(null)
   const [importCategoria, setImportCategoria] = useState('outro')
 
-  // Linhas em modo "escrita livre": já começam ativas se o tipo salvo não está na lista
   const [customTipo, setCustomTipo] = useState<Set<number>>(() => {
     const s = new Set<number>()
     initial.pecas.forEach((p, i) => { if (p.tipo && !TIPOS.includes(p.tipo)) s.add(i) })
@@ -79,8 +76,7 @@ export default function EditObraForm({ obraId, initial }: Props) {
       const novoCustom = new Set<number>()
       pecas.forEach((p, i) => { if (p.tipo && !TIPOS.includes(p.tipo)) novoCustom.add(i) })
 
-      // Orçamento só é preenchido automaticamente quando o documento é um
-      // contrato (onde o valor está explícito).
+      // Orçamento só entra automaticamente se o documento for contrato.
       const ehContrato = data.categoria === 'contrato'
       setForm((x) => ({
         ...x,
@@ -93,7 +89,6 @@ export default function EditObraForm({ obraId, initial }: Props) {
       }))
       if (pecas.length) setCustomTipo(novoCustom)
 
-      // Guarda o arquivo para anexá-lo à obra ao salvar.
       setImportFile(file)
       setImportCategoria(data.categoria || 'outro')
 
@@ -114,9 +109,13 @@ export default function EditObraForm({ obraId, initial }: Props) {
     }
   }
 
-  // Prazo final (dataFimPrevista) é opcional
-  const ok = form.nome && form.dataInicio && form.orcamentoM3 > 0 &&
-    form.pecas.every(p => p.tipo && p.comprimento > 0 && p.largura > 0 && p.quantidade > 0)
+  const pecaInvalida = (p: PecaFormData) =>
+    !p.tipo || p.comprimento <= 0 || p.largura <= 0 || p.quantidade <= 0
+  const invalidas = form.pecas.reduce<number[]>((acc, p, i) => {
+    if (pecaInvalida(p)) acc.push(i)
+    return acc
+  }, [])
+  const ok = !!(form.nome && form.dataInicio && form.orcamentoM3 > 0 && invalidas.length === 0)
 
   async function handleSave() {
     setErro(''); setLoading(true); setSaved(false)
@@ -129,7 +128,7 @@ export default function EditObraForm({ obraId, initial }: Props) {
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Erro ao salvar')
 
-      // Anexa o arquivo importado pela IA (melhor-esforço, não bloqueia o salvar).
+      // Anexo é melhor-esforço: falha não bloqueia o salvar.
       if (importFile) {
         try {
           const fd = new FormData()
@@ -261,7 +260,11 @@ export default function EditObraForm({ obraId, initial }: Props) {
           {form.pecas.map((peca, i) => (
             <div
               key={i}
-              className="animate-fade-up relative bg-slate-50 dark:bg-[#0F172A] border border-slate-200 dark:border-white/5 rounded-xl p-4 hover:border-slate-300 dark:hover:border-white/10 transition-all"
+              className={`animate-fade-up relative bg-slate-50 dark:bg-[#0F172A] border rounded-xl p-4 transition-all ${
+                pecaInvalida(peca)
+                  ? 'border-red-300 dark:border-red-500/40'
+                  : 'border-slate-200 dark:border-white/5 hover:border-slate-300 dark:hover:border-white/10'
+              }`}
               style={{ animationDelay: `${i * 50}ms` }}
             >
               <div className="flex items-center justify-between mb-3">
@@ -338,6 +341,15 @@ export default function EditObraForm({ obraId, initial }: Props) {
           <PlusCircle size={16} /> Adicionar peça
         </button>
       </div>
+
+      {invalidas.length > 0 && (
+        <p className="animate-scale-in text-amber-700 dark:text-amber-300 text-sm bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 rounded-xl px-4 py-3">
+          {invalidas.length} peça{invalidas.length !== 1 ? 's' : ''} com campos obrigatórios
+          incompletos (tipo, comprimento, largura ou quantidade):{' '}
+          {invalidas.slice(0, 10).map(i => `#${i + 1}`).join(', ')}
+          {invalidas.length > 10 ? '…' : ''}. Corrija ou remova para salvar.
+        </p>
+      )}
 
       {/* ── Erro ───────────────────────────────────────────────────── */}
       {erro && (

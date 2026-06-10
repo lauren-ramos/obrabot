@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { calcularPrevisaoCompleta } from '@/lib/previsao-service'
-import { gerarAnaliseIA, groqConfigurada } from '@/lib/analise-ia'
+import { gerarAnaliseIA, gerarAnaliseConclusao, groqConfigurada } from '@/lib/analise-ia'
 
 export async function DELETE(
   _req: Request,
@@ -16,8 +16,7 @@ export async function DELETE(
   }
 }
 
-// Concluir / reabrir obra.
-// body: { action: 'concluir' | 'reabrir' }
+// body: { action: 'concluir' | 'reabrir', concluidaEm?: 'yyyy-MM-dd' }
 export async function PATCH(
   req: Request,
   { params }: { params: { id: string } }
@@ -26,21 +25,50 @@ export async function PATCH(
     const { action, concluidaEm: concluidaEmRaw } = await req.json()
 
     if (action === 'concluir') {
-      // Data informada pelo usuário (yyyy-MM-dd) ou hoje, se não informada.
       const informada = concluidaEmRaw ? new Date(concluidaEmRaw) : null
       const concluidaEm = informada && !isNaN(informada.getTime()) ? informada : new Date()
       const obra = await prisma.obra.findUnique({
         where: { id: params.id },
-        select: { dataFimPrevista: true },
+        include: {
+          pecas: { select: { quantidade: true } },
+          previsoes: { select: { dataFim: true } },
+        },
       })
       if (!obra) {
         return NextResponse.json({ error: 'Obra não encontrada' }, { status: 404 })
       }
-      // Sem prazo final definido não há "dentro do prazo" (null)
       const dentroDoPrazo = obra.dataFimPrevista ? concluidaEm <= obra.dataFimPrevista : null
+
+      // Análise pós-conclusão (adiantada/atrasada) — melhor-esforço.
+      let analiseIA: string | null = null
+      if (groqConfigurada()) {
+        try {
+          const dataFimEstimada = obra.previsoes.reduce<Date | null>(
+            (max, p) => (max == null || p.dataFim > max ? p.dataFim : max),
+            null
+          )
+          analiseIA = await gerarAnaliseConclusao({
+            nome: obra.nome,
+            dataInicio: obra.dataInicio,
+            dataFimPrevista: obra.dataFimPrevista,
+            dataFimEstimada,
+            concluidaEm,
+            totalPecas: obra.pecas.reduce((s, p) => s + p.quantidade, 0),
+            totalM3: obra.orcamentoM3,
+            orcamentoReais: obra.orcamentoReais,
+          })
+        } catch (e) {
+          console.error('[concluir] análise IA falhou (seguindo sem):', (e as { status?: number })?.status ?? e)
+        }
+      }
+
       const updated = await prisma.obra.update({
         where: { id: params.id },
-        data: { status: 'concluida', concluidaEm },
+        data: {
+          status: 'concluida',
+          concluidaEm,
+          ...(analiseIA ? { analiseIA, analiseIAEm: new Date() } : {}),
+        },
       })
       return NextResponse.json({ ok: true, obra: updated, dentroDoPrazo })
     }
@@ -68,7 +96,6 @@ export async function PUT(
     const body = await req.json()
     const { nome, dataInicio, dataFimPrevista, orcamentoM3, orcamentoReais, pecas } = body
 
-    // Normaliza as peças vindas do form (strings → números)
     const pecasNorm = (pecas as { secao?: string; tipo: string; comprimento: number; largura: number; volume?: number; quantidade: number }[]).map((p) => ({
       secao:       p.secao?.trim() || null,
       tipo:        p.tipo,
@@ -79,7 +106,6 @@ export async function PUT(
     }))
     const orcM3 = parseFloat(orcamentoM3)
 
-    // Recalcula o cronograma com os novos dados (início, volume e peças)
     const calc = await calcularPrevisaoCompleta({
       dataInicio,
       dataFimPrevista,
@@ -87,7 +113,7 @@ export async function PUT(
       pecas: pecasNorm,
     })
 
-    // Obra concluída mantém o status (editar não a "reabre")
+    // Editar não "reabre" uma obra concluída.
     const atual = await prisma.obra.findUnique({
       where: { id: params.id },
       select: { status: true },
@@ -99,9 +125,7 @@ export async function PUT(
         ? 'atrasada'
         : 'em_andamento'
 
-    // Editar mudou os dados → regenera a análise (melhor-esforço). Se a Groq
-    // falhar, limpa a análise (analiseIA=null) para não ficar desatualizada;
-    // o usuário regenera depois pelo botão.
+    // Se a Groq falhar, a análise é limpa para não ficar desatualizada.
     let analiseIA: string | null = null
     if (groqConfigurada()) {
       try {
@@ -132,7 +156,6 @@ export async function PUT(
       }
     }
 
-    // Atualiza obra + recria peças e previsões em transação
     const obra = await prisma.$transaction(async (tx) => {
       const updated = await tx.obra.update({
         where: { id: params.id },
@@ -148,13 +171,11 @@ export async function PUT(
         },
       })
 
-      // Remove peças antigas e cria novas
       await tx.peca.deleteMany({ where: { obraId: params.id } })
       await tx.peca.createMany({
         data: pecasNorm.map((p) => ({ obraId: params.id, ...p })),
       })
 
-      // Remove previsões antigas e recria com o cronograma recalculado
       await tx.previsaoEtapa.deleteMany({ where: { obraId: params.id } })
       await tx.previsaoEtapa.createMany({
         data: calc.etapas.map((e) => ({

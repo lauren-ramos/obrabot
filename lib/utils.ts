@@ -7,9 +7,6 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-// As datas da obra são date-only gravadas à meia-noite UTC. Formatamos pelos
-// componentes UTC (reinterpretados como dia local) para que o dia-calendário
-// exibido seja o mesmo gravado, sem o recuo de 1 dia em fusos negativos (UTC-3).
 function asUTCDay(date: string | Date): Date {
   const d = typeof date === 'string' ? parseISO(date) : date
   return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())

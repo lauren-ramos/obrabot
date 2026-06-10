@@ -41,7 +41,7 @@ export interface PrevisaoEtapa {
 export interface ObraFormData {
   nome: string
   dataInicio: string
-  dataFimPrevista: string // vazio ('') = sem prazo final definido
+  dataFimPrevista: string 
   orcamentoM3: number
   orcamentoReais: number
   pecas: PecaFormData[]
@@ -76,12 +76,10 @@ export interface PrevisaoResult {
   obra: Obra
   previsoes: PrevisaoEtapa[]
   dataFimEstimada: string
-  // null quando a obra não tem prazo final definido (sem avaliação de viabilidade)
   viabilidade: Viabilidade | null
   percentualRisco: number
   totalPecas: number
   totalM3: number
-  // null quando não há prazo final definido
   diasRestantes: number | null
   diasEstimados: number
 }

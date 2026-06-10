@@ -11,7 +11,7 @@ import type { EtapaKey, PecaFormData, Viabilidade } from '@/types'
 
 export interface PrevisaoInput {
   dataInicio: string
-  dataFimPrevista?: string | null // ausente/'' = sem prazo final definido
+  dataFimPrevista?: string | null 
   orcamentoM3: number
   pecas: PecaFormData[]
 }
@@ -28,18 +28,12 @@ export interface PrevisaoCalculada {
   fontesDados: { plannix: boolean; programacao: boolean; montagem: boolean }
 }
 
-// Busca as APIs externas e calcula o cronograma + viabilidade.
-// Compartilhado pela criação (POST /api/previsao) e edição (PUT /api/obras/:id)
-// para que ambos recalculem as previsões da mesma forma.
 export async function calcularPrevisaoCompleta(
   input: PrevisaoInput
 ): Promise<PrevisaoCalculada> {
   const { dataInicio, dataFimPrevista, orcamentoM3, pecas } = input
-
   const extData = await fetchAllExternalData()
-  // Plannix = fonte primária (tempo real por tipo de produto)
   const plannix = analisarPlannix(extData.plannix)
-  // Programação/Montagem = fallback de taxas por etapa
   const taxasHistoricas = calcularTaxasDeAPI(
     extData.plannix,
     extData.programacao,
@@ -47,7 +41,7 @@ export async function calcularPrevisaoCompleta(
   )
 
   const dtInicio = parseISO(dataInicio)
-  // Prazo final é opcional: sem ele, não há avaliação de viabilidade.
+  
   const dtFimPrevista = dataFimPrevista ? parseISO(dataFimPrevista) : null
 
   const etapas = calcularPrevisao(dtInicio, orcamentoM3, pecas, {
@@ -55,7 +49,7 @@ export async function calcularPrevisaoCompleta(
     taxasHistoricas,
   })
 
-  // Com etapas em paralelo, o fim da obra é a etapa que termina por último
+  
   const dataFimEstimada = etapas.reduce(
     (max, e) => (e.dataFim > max ? e.dataFim : max),
     etapas[0].dataFim

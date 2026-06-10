@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { differenceInDays } from 'date-fns'
 import { prisma } from '@/lib/db'
-import { gerarAnaliseIA, groqConfigurada } from '@/lib/analise-ia'
+import { gerarAnaliseIA, gerarAnaliseConclusao, groqConfigurada } from '@/lib/analise-ia'
 
 export const runtime = 'nodejs'
 
@@ -27,6 +27,25 @@ export async function POST(
       (max, e) => (e.dataFim > max ? e.dataFim : max),
       obra.previsoes[0]?.dataFim ?? obra.dataInicio
     )
+
+    // Obra concluída → análise pós-conclusão (adiantada/atrasada vs prazo e previsão).
+    if (obra.status === 'concluida' && obra.concluidaEm) {
+      const analise = await gerarAnaliseConclusao({
+        nome: obra.nome,
+        dataInicio: obra.dataInicio,
+        dataFimPrevista: obra.dataFimPrevista,
+        dataFimEstimada: obra.previsoes.length > 0 ? dataFimEstimada : null,
+        concluidaEm: obra.concluidaEm,
+        totalPecas,
+        totalM3: obra.orcamentoM3,
+        orcamentoReais: obra.orcamentoReais,
+      })
+      await prisma.obra.update({
+        where: { id: params.id },
+        data: { analiseIA: analise, analiseIAEm: new Date() },
+      })
+      return NextResponse.json({ analise })
+    }
     const diasEstimados = differenceInDays(dataFimEstimada, obra.dataInicio)
     // Prazo final opcional: sem ele não há viabilidade nem dias restantes.
     let viabilidade: 'viavel' | 'risco' | 'inviavel' | null = null
