@@ -104,7 +104,7 @@ export default async function ObraPage({ params }: Props) {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between flex-wrap gap-3 mb-6">
         <Link
           href="/"
           className="inline-flex items-center gap-2 text-slate-400 hover:text-slate-700 dark:hover:text-white text-sm transition-colors"
@@ -112,7 +112,7 @@ export default async function ObraPage({ params }: Props) {
           <ArrowLeft size={16} />
           Voltar ao Dashboard
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <ConcluirObraButton obraId={obra.id} status={obra.status} />
           <Link
             href={`/obras/${obra.id}/editar`}

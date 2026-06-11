@@ -167,7 +167,7 @@ export default function NovaObraForm() {
               }`}>
                 {step > s.n ? <CheckCircle2 size={14} /> : s.n}
               </div>
-              <span className={`text-sm font-medium transition-colors duration-300 ${step >= s.n ? 'text-slate-900 dark:text-white' : 'text-slate-400'}`}>
+              <span className={`text-sm font-medium transition-colors duration-300 ${step === s.n ? '' : 'hidden sm:inline'} ${step >= s.n ? 'text-slate-900 dark:text-white' : 'text-slate-400'}`}>
                 {s.label}
               </span>
               {idx < STEPS.length - 1 && (
@@ -230,7 +230,7 @@ export default function NovaObraForm() {
               onChange={e => upd('nome', e.target.value)} className={inp} />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className={lbl}><Calendar size={13} className="text-blue-500" /> Data de Início *</label>
               <input type="date" value={form.dataInicio} onChange={e => upd('dataInicio', e.target.value)} className={inp} />
@@ -243,7 +243,7 @@ export default function NovaObraForm() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className={lbl}><Ruler size={13} className="text-violet-500" /> Orçamento em m³ *</label>
               <input type="number" placeholder="0.00" min="0" step="0.01" value={form.orcamentoM3 || ''}
@@ -320,7 +320,7 @@ export default function NovaObraForm() {
                 </div>
 
                 {/* Seção + Tipo */}
-                <div className="grid grid-cols-2 gap-3 mb-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                   <div>
                     <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest mb-1 block">
                       Tipo de Peça *
@@ -367,7 +367,7 @@ export default function NovaObraForm() {
                 </div>
 
                 {/* Dimensões + Qtd em linha */}
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest mb-1 block">
                       Comprimento (m) *

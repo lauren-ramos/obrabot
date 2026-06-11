@@ -1,6 +1,9 @@
 import { prisma } from '@/lib/db'
 import Link from 'next/link'
 import { formatDateShort, formatCurrency, getStatusLabel, getStatusBg, getViabilidadeBg } from '@/lib/utils'
+
+// Consulta o banco a cada acesso; sem isso o Next congela a página no build.
+export const dynamic = 'force-dynamic'
 import { PlusCircle, HardHat, TrendingUp, Clock, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { differenceInDays } from 'date-fns'
 import Image from 'next/image'
@@ -79,7 +82,38 @@ export default async function Dashboard() {
             </Link>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Mobile: lista compacta */}
+          <div className="sm:hidden divide-y divide-slate-100 dark:divide-white/5">
+            {obras.map((obra) => {
+              const ultima = obra.previsoes[obra.previsoes.length - 1]
+              const fimEst = ultima?.dataFim
+              return (
+                <Link
+                  key={obra.id}
+                  href={`/obras/${obra.id}`}
+                  className="block px-4 py-3.5 active:bg-orange-50/40 dark:active:bg-white/5 transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <p className="font-medium text-slate-900 dark:text-white truncate">{obra.nome}</p>
+                    <span className={`inline-flex px-2 py-0.5 rounded-md text-[11px] font-medium border flex-shrink-0 ${getStatusBg(obra.status)}`}>
+                      {getStatusLabel(obra.status)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    {formatDateShort(obra.dataInicio.toISOString())}
+                    {' → '}
+                    {fimEst ? formatDateShort(new Date(fimEst).toISOString()) : '—'}
+                    {' · '}
+                    {formatCurrency(obra.orcamentoReais)}
+                  </p>
+                </Link>
+              )
+            })}
+          </div>
+
+          {/* Desktop: tabela */}
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left border-b border-slate-100 dark:border-white/5">
@@ -129,6 +163,7 @@ export default async function Dashboard() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </div>

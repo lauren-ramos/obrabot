@@ -208,7 +208,7 @@ export default function EditObraForm({ obraId, initial }: Props) {
             onChange={e => upd('nome', e.target.value)} className={inp} />
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className={lbl}><Calendar size={13} className="text-blue-500" /> Data de Início *</label>
             <input type="date" value={form.dataInicio} onChange={e => upd('dataInicio', e.target.value)} className={inp} />
@@ -220,7 +220,7 @@ export default function EditObraForm({ obraId, initial }: Props) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className={lbl}><Ruler size={13} className="text-violet-500" /> Orçamento em m³ *</label>
             <input type="number" placeholder="0.00" min="0" step="0.01" value={form.orcamentoM3 || ''}
@@ -283,7 +283,7 @@ export default function EditObraForm({ obraId, initial }: Props) {
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 mb-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                 <div>
                   <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest mb-1 block">Tipo de Peça *</label>
                   {customTipo.has(i) ? (
@@ -308,7 +308,7 @@ export default function EditObraForm({ obraId, initial }: Props) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div>
                   <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest mb-1 block">Comprimento (m) *</label>
                   <input type="number" placeholder="0.00" min="0" step="0.01" value={peca.comprimento || ''}

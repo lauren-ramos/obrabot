@@ -6,6 +6,8 @@ import { differenceInDays } from 'date-fns'
 import DeleteObraButton from '@/components/DeleteObraButton'
 import ConcluirObraButton from '@/components/ConcluirObraButton'
 
+export const dynamic = 'force-dynamic'
+
 const PAGE_SIZE = 10
 
 export default async function HistoricoPage({
@@ -123,11 +125,11 @@ export default async function HistoricoPage({
                     </div>
                   </div>
 
-                  <div className="flex flex-col items-end gap-2 flex-shrink-0">
+                  <div className="flex flex-col items-end gap-2 flex-shrink-0 max-w-full">
                     <p className="flex items-center gap-1 text-slate-400 text-xs">
                       <Layers size={10} /> {totalPecas} peças · {obra.orcamentoM3} m³
                     </p>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap justify-end">
                       <Link href={`/obras/${obra.id}`}
                         className="flex items-center gap-1.5 px-3 py-1.5 bg-orange-50 dark:bg-orange-500/10 border border-orange-200 dark:border-orange-500/30 text-orange-600 dark:text-orange-400 hover:bg-orange-100 dark:hover:bg-orange-500/20 rounded-lg text-xs font-medium transition-all btn-press">
                         Ver →

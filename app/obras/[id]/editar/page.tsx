@@ -37,7 +37,7 @@ export default async function EditarObraPage({ params }: Props) {
   return (
     <div className="max-w-3xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6 animate-fade-up">
+      <div className="flex items-center justify-between flex-wrap gap-3 mb-6 animate-fade-up">
         <Link
           href={`/obras/${obra.id}`}
           className="inline-flex items-center gap-2 text-slate-400 hover:text-slate-700 dark:hover:text-white text-sm transition-colors"
